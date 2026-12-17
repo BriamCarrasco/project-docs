@@ -1,6 +1,16 @@
 ---
 name: project-docs
-description: Documenta proyectos de software en Markdown a partir del código real, en carpetas dentro de docs/: especificación de requisitos (SRS), arquitectura (SAD) con diagramas Mermaid, modelo y diccionario de datos, API, guía de desarrollo, guía de despliegue, manual de usuario, manual de administración y operación, plan de respaldos y recuperación, plan e informe de pruebas, matriz de roles y permisos, README, CHANGELOG, ADR y comentarios en el código. Úsala siempre que el usuario pida documentar un proyecto, sistema, módulo o API, escribir o actualizar cualquiera de esos documentos o un manual técnico, o "dejar documentado" algo para el equipo, el cliente, TI o una auditoría, aunque no diga "documentación". También para revisar, completar, reorganizar o poner al día documentación existente. Triggers: "documenta el proyecto", "manual de usuario", "requisitos", "diccionario de datos", "matriz de permisos", "plan de pruebas", "respaldos", "cómo se despliega", "README", "document this repo".
+description: >-
+  Documenta proyectos de software en Markdown a partir del código real, en carpetas dentro de docs/:
+  especificación de requisitos (SRS), arquitectura (SAD) con diagramas Mermaid, modelo y diccionario de datos,
+  API, guía de desarrollo, guía de despliegue, manual de usuario, manual de administración y operación, plan de
+  respaldos y recuperación, plan e informe de pruebas, matriz de roles y permisos, README, CHANGELOG, ADR y
+  comentarios en el código. Úsala siempre que el usuario pida documentar un proyecto, sistema, módulo o API,
+  escribir o actualizar cualquiera de esos documentos o un manual técnico, o "dejar documentado" algo para el
+  equipo, el cliente, TI o una auditoría, aunque no diga "documentación". También para revisar, completar,
+  reorganizar o poner al día documentación existente. Triggers: "documenta el proyecto", "manual de usuario",
+  "requisitos", "diccionario de datos", "matriz de permisos", "plan de pruebas", "respaldos", "cómo se
+  despliega", "README", "document this repo".
 ---
 
 # Project Docs
