@@ -68,6 +68,16 @@ def is_sensitive(name: str) -> bool:
     return any(p.search(name) for p in SENSITIVE_PATTERNS)
 
 
+# Names that mean credentials whatever the context. "token" or "clave" alone are ambiguous ("tokens.dart" holds
+# design tokens, "clave.ts" may be the password-change screen): a code file with only those is listed if its
+# content looks like a secret.
+STRONG_SENSITIVE = re.compile(r"secret|credential|password|passwd|contrase|private[-_]?key|api[-_]?key|htpasswd", re.I)
+
+
+def is_strongly_sensitive(name: str) -> bool:
+    return bool(STRONG_SENSITIVE.search(name))
+
+
 def is_example(name: str) -> bool:
     return bool(EXAMPLE_SUFFIX.search(name))
 

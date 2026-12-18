@@ -26,6 +26,10 @@ IGNORE_DIRS = {
     ".fvm", "Debug", "Release", ".cxx", ".externalNativeBuild",
 }
 KEEP_DOT_DIRS = {".github", ".gitlab", ".circleci"}
+# Names that are build output or runtime data in some stacks but real code in others (Rust `src/bin/`, Flutter
+# `lib/data/storage/`). Inside a source folder they are kept; elsewhere they are skipped AND reported.
+AMBIGUOUS_DIRS = {"storage", "logs", "tmp", "bin", "out", "env", "uploads", "build", "Debug", "Release"}
+SOURCE_DIRS = {"src", "lib", "app", "apps", "source", "sources", "Sources", "packages", "internal", "pkg", "cmd"}
 MANIFEST_NAMES = ("package.json", "pyproject.toml", "setup.py", "Cargo.toml", "go.mod", "composer.json",
                   "pubspec.yaml", "pom.xml", "build.gradle", "build.gradle.kts")
 MAX_BYTES = 1_000_000
@@ -34,8 +38,10 @@ CODE_EXTS = {".py", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".java", ".kt"
              ".razor", ".cshtml", ".sql", ".sh", ".ps1", ".md"}
 
 
-def ignored_dir(d: Path, ignore_dirs: set[str] = IGNORE_DIRS) -> bool:
-    """`packages/` is a dependency cache in .NET/NuGet and Dart, but in a monorepo it holds the project's own code."""
+def ignored_dir(d: Path, ignore_dirs: set[str] = IGNORE_DIRS, rel: str | None = None) -> bool:
+    """`packages/` is a dependency cache in .NET/NuGet and Dart, but in a monorepo it holds the project's own code.
+    An AMBIGUOUS_DIRS name under a source folder (rel path, from the project root) is code, not output; `storage/`
+    is skipped only in a Laravel project (an `artisan` file next to it)."""
     if d.name in KEEP_DOT_DIRS:
         return False
     if d.name.startswith("."):
@@ -45,6 +51,11 @@ def ignored_dir(d: Path, ignore_dirs: set[str] = IGNORE_DIRS) -> bool:
             return not any((c / m).exists() for c in d.iterdir() if c.is_dir() for m in MANIFEST_NAMES)
         except OSError:
             return True
+    if d.name in AMBIGUOUS_DIRS and ignore_dirs is IGNORE_DIRS:
+        if rel is not None and any(part in SOURCE_DIRS for part in rel.split("/")[:-1]):
+            return False
+        if d.name == "storage":
+            return (d.parent / "artisan").exists()
     return d.name in ignore_dirs
 
 
@@ -211,7 +222,9 @@ class Walker:
                 rel = f"{rel_dir}/{name}" if rel_dir else name
                 if sub.is_symlink():
                     self._skip(rel + "/", "symlink (not followed)")
-                elif ignored_dir(sub, self.ignore_dirs):
+                elif ignored_dir(sub, self.ignore_dirs, rel):
+                    if name in AMBIGUOUS_DIRS:
+                        self._skip(rel + "/", "ignored folder name (build output or runtime data in most stacks)")
                     continue  # dependency/cache/build folder: expected, not reported one by one
                 elif self.respect_gitignore and self.rules.ignored(rel, True):
                     self._skip(rel + "/", "gitignored")

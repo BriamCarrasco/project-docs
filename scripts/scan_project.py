@@ -23,7 +23,6 @@ Exit codes: 0 inventory written · 2 invalid root or internal error. Standard li
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -36,36 +35,38 @@ from scanners.base import Context, Finding  # noqa: E402
 CAP = {"routes": 300, "ui": 150, "ui_routes": 150, "models": 200, "evidence_per_category": 60, "deps": 120}
 
 
-def tree(root: Path, max_depth: int, max_entries: int = 25) -> list[str]:
+def tree(root: Path, files: list[str], max_depth: int, max_entries: int = 25) -> list[str]:
+    """Directory tree of the files the inventory actually covers (ignored and gitignored ones excluded), so the tree
+    and every count agree with the rest of the report. Empty folders do not appear."""
+    node: dict = {}
+    for rel in files:
+        cur = node
+        parts = rel.split("/")
+        for part in parts[:-1]:
+            cur = cur.setdefault(part + "/", {})
+        cur.setdefault(parts[-1], None)
+
+    def count(n: dict) -> int:
+        return sum(1 if v is None else count(v) for v in n.values())
+
     lines = [root.name + "/"]
 
-    def count(d: Path) -> int:
-        n = 0
-        for dirpath, dirnames, filenames in os.walk(d, followlinks=False):
-            dirnames[:] = [x for x in dirnames if not paths.ignored_dir(Path(dirpath) / x) and not (Path(dirpath) / x).is_symlink()]
-            n += len(filenames)
-        return n
-
-    def rec(d: Path, prefix: str, depth: int) -> None:
-        try:
-            entries = sorted(d.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))
-        except OSError:
-            return
-        entries = [e for e in entries if not e.is_symlink() and not (e.is_dir() and paths.ignored_dir(e))]
+    def rec(n: dict, prefix: str, depth: int) -> None:
+        entries = sorted(n.items(), key=lambda kv: (kv[1] is None, kv[0].lower()))
         shown = entries[:max_entries]
-        for i, e in enumerate(shown):
+        for i, (name, sub) in enumerate(shown):
             last = i == len(shown) - 1 and len(entries) <= max_entries
             conn = "└── " if last else "├── "
-            if e.is_dir():
-                lines.append(f"{prefix}{conn}{e.name}/  ({count(e)} files)")
+            if sub is not None:
+                lines.append(f"{prefix}{conn}{name}  ({count(sub)} files)")
                 if depth < max_depth:
-                    rec(e, prefix + ("    " if last else "│   "), depth + 1)
+                    rec(sub, prefix + ("    " if last else "│   "), depth + 1)
             else:
-                lines.append(f"{prefix}{conn}{e.name}")
+                lines.append(f"{prefix}{conn}{name}")
         if len(entries) > max_entries:
             lines.append(f"{prefix}└── … {len(entries) - max_entries} more")
 
-    rec(root, "", 1)
+    rec(node, "", 1)
     return lines
 
 
@@ -99,7 +100,7 @@ def merge(info: dict, findings: list[Finding]) -> list[Finding]:
 
 
 def render(root: Path, info: dict, findings: list[Finding], evidence: list[Finding], walker: paths.Walker,
-           applied: list[str], max_depth: int) -> str:
+           applied: list[str], max_depth: int, ctx_files: list[str]) -> str:
     out: list[str] = []
     w = out.append
     w(f"# Project inventory: {root.name}\n")
@@ -288,6 +289,11 @@ def render(root: Path, info: dict, findings: list[Finding], evidence: list[Findi
     for c in info["ci"] or ["no CI config found"]:
         w(f"- `{c}`" if c != "no CI config found" else f"- {c}")
     w("")
+    w("## Release / packaging (installers, store builds, packages) — base for the release guide")
+    rel_items = info["release"] + [f"{f.loc} — {f.id}" for f in findings if f.category == "release"]
+    for r_ in rel_items or ["none found"]:
+        w(f"- `{r_}`" if r_ != "none found" else "- none found")
+    w("")
     w("## Skipped or not read — the inventory does not cover these")
     summary = walker.skipped_summary()
     if summary:
@@ -297,11 +303,14 @@ def render(root: Path, info: dict, findings: list[Finding], evidence: list[Findi
         if len(walker.skipped) > 20:
             w(f"  - … {len(walker.skipped) - 20} more")
     w(f"- Always excluded folders (dependencies, caches, build output): {', '.join(sorted(paths.IGNORE_DIRS)[:12])}…")
+    if info["generated"]:
+        w(f"- Generated code ({info['generated']} files: *.g.dart, app_localizations*, *.gen.ts…): kept in the tree and the counts, "
+          "but not used for screens, routes, roles, jobs or models.")
     w("- .gitignore support is a subset (no global excludes); sensitive and data files are listed by name, never read.")
     w("")
     w("## Directory tree")
     w("```")
-    out.extend(tree(root, max_depth))
+    out.extend(tree(root, ctx_files, max_depth))
     w("```")
     return "\n".join(out)
 
@@ -326,7 +335,7 @@ def main() -> int:
     evidence = merge(info, findings)
 
     if args.json != "-":
-        print(render(root, info, findings, evidence, walker, applied, args.max_depth))
+        print(render(root, info, findings, evidence, walker, applied, args.max_depth, ctx.files))
     if args.json:
         dump = {k: (sorted(v) if isinstance(v, set) else v) for k, v in info.items()}
         dump["env"] = {k: sorted(v) for k, v in info["env"].items()}

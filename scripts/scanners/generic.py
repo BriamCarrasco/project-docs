@@ -21,9 +21,18 @@ LANG_BY_EXT = {
     ".cpp": "C++", ".vue": "Vue", ".svelte": "Svelte", ".html": "HTML", ".css": "CSS",
     ".scss": "SCSS", ".sql": "SQL", ".sh": "Shell", ".ps1": "PowerShell", ".r": "R",
     ".scala": "Scala", ".lua": "Lua", ".ex": "Elixir", ".exs": "Elixir", ".vb": "VB.NET",
-    ".razor": "Razor", ".cshtml": "Razor", ".blade.php": "Blade",
+    ".razor": "Razor", ".cshtml": "Razor", ".blade.php": "Blade", ".frag": "GLSL", ".vert": "GLSL", ".glsl": "GLSL",
+    ".iss": "Inno Setup", ".kts": "Kotlin script", ".m": "Objective-C", ".mm": "Objective-C++",
 }
-CODE_EXTS = set(LANG_BY_EXT) - {".html", ".css", ".scss"}
+CODE_EXTS = set(LANG_BY_EXT) - {".html", ".css", ".scss", ".frag", ".vert", ".glsl", ".iss"}
+# Generated code: never a source of screens, jobs, roles or messages (it repeats what its source says).
+GENERATED_RE = re.compile(r"\.(g|freezed|gr|mocks|config|pb|pbenum|pbjson|pbgrpc)\.dart$|(^|/)app_localizations[\w]*\.dart$|"
+                          r"(^|/)generated/|\.gen\.(ts|js|go|dart)$|routeTree\.gen\.ts$|_pb2(_grpc)?\.py$|\.designer\.cs$", re.I)
+# Release / packaging: what turns the code into something users install (installers, store builds, packages).
+RELEASE_RE = re.compile(r"(^|/)(scripts?|tools)/[^/]*(release|publish|package|bundle|installer|sign)[^/]*$|\.iss$|\.nsi$|"
+                        r"(^|/)packaging/|\.desktop$|(^|/)fastlane/|(^|/)codemagic\.ya?ml$|(^|/)snapcraft\.ya?ml$|"
+                        r"(^|/)AppImageBuilder\.ya?ml$|(^|/)electron-builder\.(json|ya?ml)$|(^|/)\.goreleaser\.ya?ml$|"
+                        r"(^|/)msix_config|\.wxs$|(^|/)Package\.appxmanifest$|(^|/)flatpak|\.flatpakref$|\.spec$", re.I)
 
 MANIFESTS = [
     "package.json", "pyproject.toml", "requirements.txt", "requirements-dev.txt", "Pipfile",
@@ -34,6 +43,8 @@ MANIFESTS = [
     "angular.json", "vite.config.ts", "vite.config.js", "next.config.js", "next.config.mjs",
     "nuxt.config.ts", "tsconfig.json", "manage.py", "artisan", "serverless.yml", "vercel.json",
     "netlify.toml", "app.json", "web.config", "appsettings.json", "l10n.yaml", "analysis_options.yaml",
+    "pubspec.lock", "AndroidManifest.xml", "settings.gradle", "settings.gradle.kts", "CMakeLists.txt",
+    "sonar-project.properties", "Info.plist", "Podfile", "Package.swift", "build.yaml", "melos.yaml",
 ]
 
 FRAMEWORK_HINTS = {
@@ -66,7 +77,7 @@ ENV_PATTERNS = [
     re.compile(r"std::env::var\(\s*\"([A-Z][A-Z0-9_]+)\""),
     re.compile(r"ENV\[\s*['\"]([A-Z][A-Z0-9_]+)['\"]\s*\]"),
     re.compile(r"config\(\s*['\"]([A-Z][A-Z0-9_]+)['\"]"),  # python-decouple
-    re.compile(r"String\.fromEnvironment\(\s*['\"]([A-Z][A-Z0-9_]+)['\"]"),  # Dart --dart-define
+    re.compile(r"(?:String|bool|int)\.fromEnvironment\(\s*['\"]([A-Z][A-Z0-9_]+)['\"]"),  # Dart --dart-define (compile time)
     re.compile(r"Platform\.environment\[\s*['\"]([A-Z][A-Z0-9_]+)['\"]\s*\]"),  # Dart
 ]
 
@@ -112,7 +123,17 @@ ARIA_ROLES = {"alert", "alertdialog", "button", "checkbox", "combobox", "dialog"
               "none", "option", "presentation", "progressbar", "radio", "radiogroup", "region",
               "row", "search", "separator", "slider", "status", "switch", "tab", "table", "tablist",
               "tabpanel", "textbox", "toolbar", "tooltip", "tree", "img", "banner", "main", "form",
-              "heading", "article", "complementary", "contentinfo", "log", "marquee", "timer", "rol"}
+              "heading", "article", "complementary", "contentinfo", "log", "marquee", "timer", "rol",
+              "application", "cell", "columnheader", "definition", "directory", "document", "feed", "figure",
+              "gridcell", "math", "meter", "note", "rowgroup", "rowheader", "scrollbar", "searchbox", "spinbutton",
+              "term", "treegrid", "treeitem", "caption", "code", "deletion", "emphasis", "insertion", "paragraph",
+              "strong", "subscript", "superscript", "time", "generic", "mark", "comment", "suggestion"}
+
+
+def is_aria_role(value: str) -> bool:
+    """ARIA, DPUB-ARIA (EPUB: doc-pagebreak, doc-noteref…) and graphics roles describe markup, not user permissions."""
+    v = value.lower()
+    return v in ARIA_ROLES or v.startswith(("doc-", "graphics-"))
 # Where the code decides who can do what: guards, policies, role comparisons, RLS, grants.
 PERM_HINTS = re.compile(
     r"@PreAuthorize|@Secured|@RolesAllowed|\[Authorize|@login_required|@permission_required|permission_classes|"
@@ -170,7 +191,7 @@ def new_info() -> dict:
         "env": defaultdict(set), "routes": [], "sensitive_code": [], "ui_routes": set(), "models": [], "ui": [], "sensitive": [],
         "docs": [], "tests": [], "ci": [], "manifests": [], "entry_points": [], "example_risks": [], "data_files": [],
         "messages": set(), "roles": set(), "perm_checks": [], "langs": Counter(), "lines": Counter(), "files": 0,
-        "migrations": set(), "jobs": [],
+        "migrations": set(), "jobs": [], "release": [], "generated": 0,
     }
 
 
@@ -183,7 +204,10 @@ def collect(ctx: Context) -> dict:
         e = ext_of(name)
         if security.is_sensitive(name):
             if e in CODE_EXTS:
-                info["sensitive_code"].append(r)
+                # A code file with a sensitive-sounding name is listed only if it really looks like credentials:
+                # "tokens.dart" with design tokens is not; "password.ts" with a literal secret is.
+                if security.is_strongly_sensitive(name) or security.has_secret(ctx.read(r) or ""):
+                    info["sensitive_code"].append(r)
             else:
                 info["sensitive"].append(r)
                 continue
@@ -200,10 +224,16 @@ def collect(ctx: Context) -> dict:
             else:
                 parse_text_deps(r, name, ctx.read(r), info)
         low = r.lower()
-        if re.match(r"(readme|changelog|contributing|license|licence|security|code_of_conduct)", name, re.I) or low.startswith("docs/") or "/docs/" in low:
+        if RELEASE_RE.search(r):
+            info["release"].append(r)
+        if re.match(r"(readme|changelog|contributing|license|licence|security|code_of_conduct|agents|claude|attribution|notice|"
+                    r"authors|maintainers|governance|support|copying)\b", name, re.I) or low.startswith("docs/") or "/docs/" in low:
             if e in (".md", ".rst", ".txt", ".adoc", "") or name.upper().startswith("LICENSE"):
                 info["docs"].append(r)
         is_test = bool(TEST_RE.search(low))
+        generated = bool(GENERATED_RE.search(r))
+        if generated:
+            info["generated"] += 1
         if is_test:
             info["tests"].append(r)
         if low.startswith(".github/workflows/") or name in (".gitlab-ci.yml", "azure-pipelines.yml", "Jenkinsfile", "bitbucket-pipelines.yml"):
@@ -215,7 +245,8 @@ def collect(ctx: Context) -> dict:
             if r.count("/") <= 3:
                 info["entry_points"].append(r)
         parts = {x.lower() for x in Path(r).parts[:-1]}
-        if e in UI_EXTS and not is_test and "components" not in parts and "componentes" not in parts and (
+        if e in UI_EXTS and not is_test and not generated and not (e == ".dart" and ctx.flags.get("flutter")) \
+                and "components" not in parts and "componentes" not in parts and (
                 parts & UI_DIR_NAMES or UI_NAME_HINT.search(Path(name).stem.split(".")[0])):
             info["ui"].append(r)
         m_next = re.search(r"(?:^|/)app/(.*?)/?route\.(?:t|j)s$", r) or re.search(r"(?:^|/)pages/(api/.*?)(?:/index)?\.(?:t|j)sx?$", r)
@@ -239,7 +270,7 @@ def collect(ctx: Context) -> dict:
             if e in (".yml", ".yaml") and "compose" in name:
                 for m in re.finditer(r"\$\{([A-Z][A-Z0-9_]+)", text):
                     info["env"][m.group(1)].add(r)
-            if e in CODE_EXTS and not is_test:
+            if e in CODE_EXTS and not is_test and not generated:
                 prefix = ""
                 for cp in CONTROLLER_PREFIX:
                     m = cp.search(text)
@@ -264,8 +295,8 @@ def collect(ctx: Context) -> dict:
                         full = (prefix.rstrip("/") + "/" + p.lstrip("/")) if prefix and kind in ("nest", "cs", "java", "py") else p
                         line = text.count("\n", 0, m.start()) + 1
                         info["routes"].append((method.upper(), full or "/", f"{r}:{line}", ctx.module_of(r)))
-                if e in (".jsx", ".tsx", ".vue", ".svelte", ".js", ".ts", ".dart"):
-                    for pat in UI_ROUTE_PATTERNS:
+                if e in (".jsx", ".tsx", ".vue", ".svelte", ".js", ".ts", ".dart") and not (e == ".dart" and ctx.flags.get("flutter")):
+                    for pat in UI_ROUTE_PATTERNS:   # Flutter routes come from the flutter scanner, with nesting resolved
                         for m in pat.finditer(text):
                             if not m.group(1).startswith("/api"):
                                 info["ui_routes"].add((m.group(1), r))
@@ -276,11 +307,12 @@ def collect(ctx: Context) -> dict:
                     if PERM_HINTS.search(line) and len(info["perm_checks"]) < 400:
                         info["perm_checks"].append(f"{r}:{i}: {security.redact(line.strip())[:140]}")
                 for role in ROLE_HINTS.findall(text):
-                    if role.lower() not in ARIA_ROLES:
+                    if not is_aria_role(role):
                         info["roles"].add(role)
-                if re.search(r"cron|schedule\.|@Scheduled|setInterval\(|celery\.task|@shared_task|node-cron|BackgroundService", text):
+                if re.search(r"\bcron\b|\bschedule\.|@Scheduled|setInterval\(|celery\.task|@shared_task|node-cron|BackgroundService|"
+                             r"Workmanager\(|BGTaskScheduler|AlarmManager|WorkManager|cron\.schedule|apscheduler|Timer\.periodic\(", text):
                     info["jobs"].append(r)
-            for pat, kind in MODEL_HINTS:
+            for pat, kind in ([] if is_test or generated else MODEL_HINTS):   # SQL inside tests is fixture data, not the model
                 for m in pat.finditer(text):
                     info["models"].append((m.group(1), kind, r))
     return info

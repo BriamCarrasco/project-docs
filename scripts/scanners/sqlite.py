@@ -7,7 +7,7 @@ import re
 
 from common import security
 
-from .base import Context, Finding, lineno
+from .base import is_test_path, Context, Finding, lineno
 
 NAME = "sqlite"
 CREATE_TABLE_RE = re.compile(r"CREATE\s+(?:TEMP(?:ORARY)?\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?[`\"\[]?([\w.]+)[`\"\]]?\s*\(", re.I)
@@ -52,6 +52,8 @@ def scan(ctx: Context) -> list[Finding]:
             out.append(Finding("other", f"database file {name}", f, status="confirmed", module=ctx.module_of(f),
                                notes="data file: NOT read (may hold real data); do not copy it into docs", scanner=NAME))
     for rel in ctx.by_ext(".sql"):
+        if is_test_path(rel):
+            continue    # fixture SQL (tables a test creates to try a migration) is not the data model
         text = ctx.read(rel)
         if not text:
             continue

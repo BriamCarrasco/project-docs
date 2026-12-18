@@ -12,6 +12,189 @@ def findings(data: dict, scanner: str, category: str | None = None) -> list[dict
     return [f for f in data["findings"] if f["scanner"] == scanner and (category is None or f["category"] == category)]
 
 
+ROUTER = """
+final router = GoRouter(routes: [
+  ShellRoute(
+    builder: (context, state, child) => LibraryShell(child: child),
+    routes: [
+      GoRoute(path: '/library', name: 'library', builder: (context, state) => const LibraryScreen()),
+      GoRoute(
+        path: '/collections',
+        builder: (context, state) => const CollectionsScreen(),
+        routes: [
+          GoRoute(path: ':id', name: 'collection', builder: (context, state) => CollectionScreen(id: state.pathParameters['id']!)),
+        ],
+      ),
+    ],
+  ),
+  GoRoute(path: '/settings', builder: (c, s) => const SettingsScreen(), routes: [
+    GoRoute(path: 'origin', builder: (c, s) => const OriginScreen()),
+  ]),
+  GoRoute(path: '/reader/:id', name: 'reader', pageBuilder: (c, s) => NoTransitionPage(child: ReaderScreen(id: s.pathParameters['id']!))),
+]);
+"""
+
+
+class FlutterLanna(ProjectCase):
+    """Every finding of the Lanna (Flutter eReader) report, reproduced in a fictional project."""
+
+    def setUp(self):
+        super().setUp()
+        widgets = "\n".join(f"class {c} extends StatelessWidget {{}}" for c in
+                            ("LibraryShell", "LibraryScreen", "CollectionsScreen", "CollectionScreen", "SettingsScreen", "OriginScreen",
+                             "ReaderScreen", "EmptyLibraryView", "NativePage", "_LevelView", "_ErrorView"))
+        self.files({
+            ".gitignore": "lib/curl_lab/\ndesign/\n",
+            "pubspec.yaml": ("name: lanna\nversion: 0.1.0\nenvironment:\n  sdk: '>=3.5.0 <4.0.0'\n"
+                             "dependencies:\n  flutter:\n    sdk: flutter\n  flutter_localizations:\n    sdk: flutter\n"
+                             "  flutter_riverpod: ^2.5.1\n  drift: ^2.18.0\n  go_router: ^14.0.0\n  pdfrx: ^2.1.4\n"
+                             "dev_dependencies:\n  flutter_test:\n    sdk: flutter\n  drift_dev: ^2.18.0\n"
+                             "flutter:\n  generate: true\n  uses-material-design: true\n  assets:\n    - assets/images/\n"
+                             "  shaders:\n    - shaders/page_curl.frag\n  fonts:\n    - family: Manrope\n      fonts:\n        - asset: fonts/Manrope.ttf\n"
+                             "    - family: Newsreader\n      fonts:\n        - asset: fonts/Newsreader.ttf\n"
+                             "flutter_launcher_icons:\n  android: true\n"),
+            "l10n.yaml": "arb-dir: lib/l10n\ntemplate-arb-file: app_es.arb\n",
+            "lib/l10n/app_es.arb": json.dumps({"@@locale": "es", "abrir": "Abrir", "cerrar": "Cerrar", "@abrir": {}}),
+            "lib/l10n/app_en.arb": json.dumps({"@@locale": "en", "abrir": "Open"}),
+            "lib/l10n/app_localizations.dart": "// GENERATED\nfinal acronym = 'cron'; const role = 'admin';\n",
+            "lib/core/router/app_router.dart": ROUTER,
+            "lib/features/library/widgets.dart": widgets,
+            "lib/features/reader/native/paginator.dart": "class Paginator { void paginar() {} }\n",
+            "lib/data/storage/random_source.dart": "import 'dart:ffi';\nfinal lib = DynamicLibrary.open('libc.so.6');\n",
+            "lib/data/comic/libarchive.dart": "final a = DynamicLibrary.open(nombreLib());\n",
+            "lib/data/library/folder_access.dart": "const canal = MethodChannel('lanna/saf');\n",
+            "lib/data/epub/epub_document.dart": "// an acronym list\nfinal role = 'doc-pagebreak';\n",
+            "lib/core/theme/tokens.dart": "const radioBorde = 12.0;\n",
+            "lib/perf_probe.dart": "const medir = bool.fromEnvironment('LANNA_PERF');\n",
+            "lib/state.dart": ("final libros = StreamProvider<List<Libro>>((ref) => ref.watch(repo).libros());\n"
+                               "final progreso = FutureProvider.family<double, int>((ref, id) async => 0);\n"
+                               "final ajustes = NotifierProvider<Ajustes, Estado>(Ajustes.new);\n"),
+            "lib/data/local/tables.dart": (
+                "class Books extends Table {\n  IntColumn get id => integer().autoIncrement()();\n"
+                "  TextColumn get format => textEnum<BookFormat>()();\n  TextColumn get title => text().nullable()();\n"
+                "  IntColumn get pages => integer().withDefault(const Constant(0))();\n}\n"
+                "class Bookmarks extends Table {\n  IntColumn get bookId => integer().references(Books, #id, onDelete: KeyAction.cascade)();\n"
+                "  IntColumn get page => integer()();\n  @override\n  Set<Column> get primaryKey => {bookId, page};\n}\n"),
+            "lib/data/local/app_database.dart": "@DriftDatabase(tables: [Books, Bookmarks])\nclass Db { int get schemaVersion => 20; }\n",
+            "lib/curl_lab/experimento.dart": "class CurlLab {}\n",
+            "design/maqueta.txt": "x",
+            "shaders/page_curl.frag": "void main() {}\n",
+            "test/data/migration_test.dart": "void main() { test('m', () { db.execute('CREATE TABLE books_old (id INTEGER)'); }); }\n",
+            "test/widget_test.dart": "void main() { testWidgets('a', (t) async {}); testWidgets('b', (t) async {}); }\n",
+            "test/support/reader_harness.dart": "class Harness {}\n",
+            "integration_test/perf_test.dart": "void main() { testWidgets('scroll', (t) async {}); }\n",
+            "android/app/src/main/AndroidManifest.xml": (
+                '<manifest><uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>'
+                '<application><activity><intent-filter><action android:name="android.intent.action.MAIN"/></intent-filter>'
+                '<intent-filter><action android:name="android.intent.action.VIEW"/><data android:mimeType="application/epub+zip"/></intent-filter>'
+                '</activity></application><queries><intent><action android:name="android.intent.action.OPEN_DOCUMENT_TREE"/></intent></queries></manifest>'),
+            "android/app/src/main/kotlin/cl/lanna/MainActivity.kt": 'MethodChannel(engine.dartExecutor.binaryMessenger, "lanna/saf")\n',
+            "android/key.properties": "storePassword=x\n",
+            "windows/runner/main.cpp": "//", "linux/main.cc": "//", "macos/Runner/AppDelegate.swift": "//",
+            "windows/installer/lanna.iss": "[Setup]\n", "linux/packaging/lanna.desktop": "[Desktop Entry]\n",
+            "scripts/release.ps1": "flutter build apk --release\nflutter build windows\n",
+            ".github/workflows/linux.yml": "steps:\n  - run: flutter build linux\n",
+            "AGENTS.md": "# Agentes\n", "ATTRIBUTION.md": "# Créditos\n", "LICENSE": "GPL",
+        })
+        code, self.data = run_json("scan_project.py", str(self.root))
+        self.assertEqual(code, 0)
+        self.md = run("scan_project.py", str(self.root)).stdout
+
+    def ids(self, category: str, scanner: str = "flutter") -> set[str]:
+        return {f["id"] for f in findings(self.data, scanner, category)}
+
+    def note(self, category: str, ident: str) -> str:
+        return next(f["notes"] for f in findings(self.data, "flutter", category) if f["id"] == ident)
+
+    def test_01_storage_folder_in_lib_is_code(self):
+        self.assertIn("native", {f["category"] for f in self.data["findings"] if f["source"] == "lib/data/storage/random_source.dart"})
+
+    def test_02_03_screens_are_route_targets_and_public(self):
+        screens = self.ids("screen")
+        self.assertEqual(screens, {"LibraryShell", "LibraryScreen", "CollectionsScreen", "CollectionScreen", "SettingsScreen",
+                                   "OriginScreen", "ReaderScreen"})
+        self.assertNotIn("lib/features/reader/native/paginator.dart", self.data["ui"])
+
+    def test_04_routes_nested_named_unique(self):
+        routes = [f for f in findings(self.data, "flutter", "ui_route")]
+        paths = [f["id"] for f in routes]
+        self.assertEqual(sorted(p for p in paths if p.startswith("/")),
+                         ["/collections", "/collections/:id", "/library", "/reader/:id", "/settings", "/settings/origin"])
+        self.assertEqual(len(self.data["ui_routes"]), len(paths))          # no second copy from the generic pass
+        self.assertIn("name 'collection' → CollectionScreen", self.note("ui_route", "/collections/:id"))
+        self.assertIn("→ ReaderScreen", self.note("ui_route", "/reader/:id"))
+        self.assertIn("LibraryShell", self.note("ui_route", "ShellRoute (layout)"))
+
+    def test_05_06_no_tables_from_tests_no_aria_roles(self):
+        models = {m[0] for m in self.data["models"]}
+        self.assertNotIn("books_old", models)
+        self.assertEqual(self.data["roles"], [])
+
+    def test_07_08_no_false_sensitive_or_jobs(self):
+        self.assertNotIn("lib/core/theme/tokens.dart", self.data["sensitive_code"])
+        self.assertIn("android/key.properties", self.data["sensitive"])
+        self.assertEqual(self.data["jobs"], [])
+
+    def test_09_tree_follows_gitignore(self):
+        tree = self.md.split("## Directory tree", 1)[1]
+        self.assertNotIn("curl_lab", tree)
+        self.assertNotIn("design", tree)
+
+    def test_10_sdk_dependency_label(self):
+        self.assertEqual(self.note("dependency", "flutter"), "runtime sdk: flutter")
+
+    def test_missing_detections(self):
+        self.assertIn("LANNA_PERF", self.data["env"])
+        self.assertIn("Manrope, Newsreader", self.note("asset", "fonts"))
+        self.assertIn("shaders/page_curl.frag", self.note("asset", "shaders"))
+        self.assertEqual(len(findings(self.data, "flutter", "native")), 2)
+        channels = self.ids("integration")
+        self.assertTrue({"platform channel lanna/saf", "platform channel lanna/saf (native side)"} <= channels, channels)
+        self.assertIn("intent filter VIEW", channels)
+        books = self.note("model", "Books")
+        for part in ("PK autoincrement", "enum BookFormat", "nullable", "default const Constant(0)"):
+            self.assertIn(part, books)
+        self.assertIn("FK Books.id on delete cascade", self.note("model", "Bookmarks"))
+        self.assertIn("primary key (bookId, page)", self.note("model", "Bookmarks"))
+        kinds = {f["id"]: f["notes"] for f in findings(self.data, "flutter", "provider")}
+        self.assertEqual(kinds, {"libros": "Riverpod StreamProvider", "progreso": "Riverpod FutureProvider.family",
+                                 "ajustes": "Riverpod NotifierProvider"})
+        self.assertEqual(self.note("i18n", "app_es.arb"), "2 keys (template)")
+        self.assertIn("missing 1 of the template (e.g. cerrar)", self.note("i18n", "app_en.arb"))
+        tests = {f["id"]: f["notes"] for f in findings(self.data, "flutter", "test")}
+        self.assertTrue(tests["integration_test/perf_test.dart"].startswith("integration/performance"))
+        self.assertTrue(tests["test/widget_test.dart"].startswith("widget: 2"))
+        self.assertTrue(tests["test/support/reader_harness.dart"].startswith("helper"))
+        self.assertIn("GLSL", self.data["langs"])
+        self.assertIn("Inno Setup", self.data["langs"])
+        self.assertTrue({"AGENTS.md", "ATTRIBUTION.md"} <= set(self.data["docs"]))
+        self.assertTrue({"scripts/release.ps1", "windows/installer/lanna.iss", "linux/packaging/lanna.desktop"} <= set(self.data["release"]))
+
+    def test_platforms_say_how_they_are_built(self):
+        self.assertIn("scripts/release.ps1", self.note("platform", "android"))
+        self.assertIn("windows/installer/lanna.iss", self.note("platform", "windows"))
+        self.assertIn(".github/workflows/linux.yml", self.note("platform", "linux"))
+        self.assertIn("no build script, installer or CI job", self.note("platform", "macos"))
+
+
+class AmbiguousFolders(ProjectCase):
+    def test_rust_src_bin_and_reported_skips(self):
+        self.files({"Cargo.toml": '[package]\nname = "x"\n', "src/bin/herramienta.rs": "fn main() {}\n",
+                    "storage/logs/app.log": "x", "build/salida.txt": "x", "app/storage/datos.php": "<?php\n"})
+        code, data = run_json("scan_project.py", str(self.root))
+        self.assertEqual(data["langs"].get("Rust"), 1)          # src/bin/ is code
+        reasons = {s["path"]: s["reason"] for s in data["skipped"]}
+        self.assertIn("build/", reasons)                        # skipped, and said so
+        self.assertIn("storage/logs/", reasons)
+        self.assertNotIn("storage/", reasons)                   # storage/ is only skipped in a Laravel project
+        self.assertEqual(data["langs"].get("PHP"), 1)           # app/storage/ is inside a source folder: read
+
+    def test_laravel_storage_skipped(self):
+        self.files({"artisan": "#!/usr/bin/env php\n", "storage/framework/x.php": "<?php\n", "app/Http/Kernel.php": "<?php\n"})
+        code, data = run_json("scan_project.py", str(self.root))
+        self.assertEqual(data["langs"].get("PHP"), 1)
+
+
 class Stacks(ProjectCase):
     def test_flutter(self):
         self.files({

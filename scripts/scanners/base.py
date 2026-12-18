@@ -90,7 +90,7 @@ def lineno(text: str, pos: int) -> int:
 
 
 def is_test_path(rel: str) -> bool:
-    return bool(re.search(r"(^|/)(tests?|__tests__|spec|e2e|cypress|pruebas|fixtures|__mocks__|integration_test)(/|$)|"
+    return bool(re.search(r"(^|/)(tests?|__tests__|spec|e2e|cypress|pruebas|fixtures|__mocks__|integration_test|test_driver)(/|$)|"
                           r"\.(test|spec)\.\w+$|_test\.(py|go|dart)$|(^|/)test_[^/]*\.py$|(Tests?|IT)\.(java|kt)$", rel))
 
 
