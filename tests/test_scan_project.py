@@ -5,7 +5,7 @@ import json
 import os
 import unittest
 
-from helpers import FAKE_PASSWORD, ProjectCase, run, run_json, snapshot
+from helpers import FAKE_PASSWORD, ProjectCase, git, git_available, run, run_json, snapshot
 
 
 def findings(data: dict, scanner: str, category: str | None = None) -> list[dict]:
@@ -44,7 +44,9 @@ class FlutterLanna(ProjectCase):
                             ("LibraryShell", "LibraryScreen", "CollectionsScreen", "CollectionScreen", "SettingsScreen", "OriginScreen",
                              "ReaderEntry", "EmptyLibraryView", "NativePage", "_LevelView", "_ErrorView"))
         self.files({
-            ".gitignore": "lib/curl_lab/\ndesign/\n",
+            ".gitignore": "lib/curl_lab/\ndesign/\nandroid/key.properties\n",
+            "lib/main.dart": "void main() => runApp(const LannaApp());\n",
+            "lib/app.dart": "class LannaApp extends StatelessWidget {}\n",
             "pubspec.yaml": ("name: lanna\nversion: 0.1.0\nenvironment:\n  sdk: '>=3.5.0 <4.0.0'\n"
                              "dependencies:\n  flutter:\n    sdk: flutter\n  flutter_localizations:\n    sdk: flutter\n"
                              "  flutter_riverpod: ^2.5.1\n  drift: ^2.18.0\n  go_router: ^14.0.0\n  pdfrx: ^2.1.4\n"
@@ -88,7 +90,9 @@ class FlutterLanna(ProjectCase):
             "shaders/page_curl.frag": "void main() {\n}\n",
             "test/data/migration_test.dart": "void main() { test('m', () { db.execute('CREATE TABLE books_old (id INTEGER)'); }); }\n",
             "test/widget_test.dart": "void main() { testWidgets('a', (t) async {}); testWidgets('b', (t) async {}); }\n",
-            "test/support/reader_harness.dart": "class Harness {}\n",
+            "test/support/reader_harness.dart": ("class Harness {}\n\nvoid readerTest(String description, Future<void> Function(WidgetTester) body) {\n"
+                                                 "  testWidgets(description, (tester) async => body(tester));\n}\n"),
+            "test/reader/reader_screen_test.dart": "void main() {\n  readerTest('a', (t) async {});\n  readerTest('b', (t) async {});\n  test('c', () {});\n}\n",
             "integration_test/perf_test.dart": "void main() { testWidgets('scroll', (t) async {}); }\n",
             "android/app/src/main/AndroidManifest.xml": (
                 '<manifest><uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>'
@@ -173,7 +177,8 @@ class FlutterLanna(ProjectCase):
         tests = {f["id"]: f["notes"] for f in findings(self.data, "flutter", "test")}
         self.assertTrue(tests["integration_test/perf_test.dart"].startswith("integration/performance"))
         self.assertTrue(tests["test/widget_test.dart"].startswith("widget: 2"))
-        self.assertTrue(tests["test/support/reader_harness.dart"].startswith("helper"))
+        self.assertTrue(tests["test/support/reader_harness.dart"].startswith("helper"), tests)
+        self.assertEqual(tests["test/reader/reader_screen_test.dart"], "unit + widget: 3 test(s) (1 unit, 2 widget)")
         self.assertIn("GLSL", self.data["langs"])
         self.assertIn("Inno Setup", self.data["langs"])
         self.assertTrue({"AGENTS.md", "ATTRIBUTION.md", "LICENSE"} <= set(self.data["docs"]))
@@ -182,6 +187,9 @@ class FlutterLanna(ProjectCase):
         self.assertIn("## Third-party licenses (3 files)", self.md)
         self.assertGreater(self.data["lines"]["GLSL"], 0)
         self.assertIn("linux/runner/main.cc", self.data["entry_points"])
+        self.assertIn("lib/main.dart", self.data["entry_points"])
+        self.assertNotIn("lib/app.dart", self.data["entry_points"])
+        self.assertIn("key.properties  (sensitive or data, gitignored", self.md)
         self.assertEqual(self.data["messages"], [])                       # an exception text is not a message for the user
         self.assertIn("intent filter MAIN/LAUNCHER", channels)
         self.assertIn("built by ReaderEntry (lib/features/reader/reader_entry.dart:3)", self.note("screen", "ReaderScreen"))
@@ -192,11 +200,12 @@ class FlutterLanna(ProjectCase):
         self.assertTrue({"scripts/release.ps1", "windows/installer/lanna.iss", "linux/packaging/lanna.desktop"} <= set(self.data["release"]))
 
     def test_platforms_say_how_they_are_built(self):
-        self.assertIn("scripts/release.ps1", self.note("platform", "android"))     # 'build', 'apk' as a list
-        self.assertIn("scripts/release.ps1", self.note("platform", "windows"))
-        self.assertIn("scripts/release-linux.sh", self.note("platform", "linux"))
+        self.assertEqual(self.note("platform", "android"), "built by: scripts/release.ps1")     # 'build', 'apk' as a list
+        self.assertEqual(self.note("platform", "windows"), "built by: scripts/release.ps1; packaged by: windows/installer/lanna.iss")
+        self.assertEqual(self.note("platform", "linux"), "built by: scripts/release-linux.sh (run by .github/workflows/linux.yml:2); "
+                                                         "packaged by: linux/packaging/ (1 file)")
+        self.assertEqual(self.note("platform", "ios"), "no ios/ folder: not a target of this app")
         self.assertIn("windows/installer/lanna.iss", self.note("platform", "windows"))
-        self.assertIn(".github/workflows/linux.yml", self.note("platform", "linux"))
         self.assertIn("no build script, installer or CI job", self.note("platform", "macos"))
 
 
@@ -211,6 +220,18 @@ class AmbiguousFolders(ProjectCase):
         self.assertIn("storage/logs/", reasons)
         self.assertNotIn("storage/", reasons)                   # storage/ is only skipped in a Laravel project
         self.assertEqual(data["langs"].get("PHP"), 1)           # app/storage/ is inside a source folder: read
+
+    @unittest.skipUnless(git_available(), "git not installed")
+    def test_versioned_file_matching_gitignore_is_read(self):
+        self.files({".gitignore": "/test_driver/perf_driver.dart\nsalida/\n", "test_driver/perf_driver.dart": "void main() {}\n",
+                    "salida/x.txt": "x", "pubspec.yaml": "name: x\n"})
+        git(self.root, "init", "-q")
+        git(self.root, "add", "-f", "test_driver/perf_driver.dart")
+        before = snapshot(self.root)
+        code, data = run_json("scan_project.py", str(self.root))
+        self.assertIn("test_driver/perf_driver.dart", data["tests"])          # git keeps it, so the inventory does too
+        self.assertIn("salida/", {s["path"] for s in data["skipped"]})       # not versioned: still skipped
+        self.assertEqual(snapshot(self.root), before)                          # git ls-files is read-only
 
     def test_laravel_storage_skipped(self):
         self.files({"artisan": "#!/usr/bin/env php\n", "storage/framework/x.php": "<?php\n", "app/Http/Kernel.php": "<?php\n"})
@@ -241,7 +262,9 @@ class Stacks(ProjectCase):
         stacks = " ".join(f["id"] for f in findings(data, "flutter", "stack"))
         for s in ("Flutter", "Riverpod", "Drift"):
             self.assertIn(s, stacks)
-        self.assertEqual({f["id"] for f in findings(data, "flutter", "platform")}, {"windows", "linux", "android"})
+        plats = findings(data, "flutter", "platform")
+        self.assertEqual({f["id"] for f in plats if not f["notes"].startswith("no ")}, {"windows", "linux", "android"})
+        self.assertEqual({f["id"] for f in plats if f["notes"].startswith("no ")}, {"ios", "web", "macos"})
         self.assertIn("/notas", {f["id"] for f in findings(data, "flutter", "ui_route")})
         model = [f for f in findings(data, "flutter", "model") if f["id"] == "Notas"][0]
         self.assertIn("titulo", model["notes"])

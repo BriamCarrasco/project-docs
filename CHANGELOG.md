@@ -30,6 +30,12 @@
   - las licencias de terceros (fuentes, librerías, binarios) salen en su propia sección, no como documentación;
   - ya no toma como permiso una comparación con un rol ARIA, como tarea programada un `Timer.periodic`, ni como mensaje al usuario el texto de una excepción;
   - cuenta líneas de GLSL e Inno Setup, reconoce `.cc` como C++ y muestra el filtro `MAIN`/`LAUNCHER` de Android.
+- Tercera prueba con la app Flutter:
+  - cuenta las pruebas declaradas con envoltorios de `testWidgets`/`test` (p. ej. `readerTest(...)` definido en `test/support/`);
+  - cada plataforma separa qué la compila, qué CI llama a ese script (con línea) y qué solo la empaqueta (instalador, `linux/packaging/`); las plataformas sin carpeta se dicen ausentes;
+  - con repositorio git, un archivo versionado que coincide con `.gitignore` se analiza igual (`git ls-files`, solo lectura);
+  - el árbol marca los archivos sensibles ignorados que se listan solo por nombre;
+  - en Dart, solo un archivo con `main()` es punto de entrada.
 - Se detectan `--dart-define` (`bool/int/String.fromEnvironment`), archivos de publicación (scripts de release, `.iss`, `.desktop`, fastlane…), más manifiestos y documentos como `AGENTS.md` y `ATTRIBUTION.md`.
 - Python 3.10: sin `tomllib`, los escáneres de Rust y Python leen `Cargo.toml` y `pyproject.toml` con un lector propio (listas, tablas en línea y secciones con punto), compartido en `scanners/base.py`.
 - `check_ui_texts.py`: un mensaje de la app que trae sus propias comillas rectas se verifica completo, en vez de cortarse en varias citas.

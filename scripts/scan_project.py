@@ -35,7 +35,7 @@ from scanners.base import Context, Finding  # noqa: E402
 CAP = {"routes": 300, "ui": 150, "ui_routes": 150, "models": 200, "evidence_per_category": 60, "deps": 120}
 
 
-def tree(root: Path, files: list[str], max_depth: int, max_entries: int = 25) -> list[str]:
+def tree(root: Path, files: list[str], max_depth: int, max_entries: int = 25, marks: set[str] | None = None) -> list[str]:
     """Directory tree of the files the inventory actually covers (ignored and gitignored ones excluded), so the tree
     and every count agree with the rest of the report. Empty folders do not appear."""
     node: dict = {}
@@ -44,7 +44,8 @@ def tree(root: Path, files: list[str], max_depth: int, max_entries: int = 25) ->
         parts = rel.split("/")
         for part in parts[:-1]:
             cur = cur.setdefault(part + "/", {})
-        cur.setdefault(parts[-1], None)
+        cur.setdefault(parts[-1] + ("  (sensitive or data, gitignored: listed by name, not read)"
+                                    if marks and rel in marks else ""), None)
 
     def count(n: dict) -> int:
         return sum(1 if v is None else count(v) for v in n.values())
@@ -319,11 +320,12 @@ def render(root: Path, info: dict, findings: list[Finding], evidence: list[Findi
     if info["generated"]:
         w(f"- Generated code ({info['generated']} files: *.g.dart, app_localizations*, *.gen.ts…): kept in the tree and the counts, "
           "but not used for screens, routes, roles, jobs or models.")
-    w("- .gitignore support is a subset (no global excludes); sensitive and data files are listed by name, never read.")
+    w("- .gitignore support is a subset (no global excludes)" + ("; versioned files that match a pattern are still read (git ls-files)"
+      if walker.tracked_ignored else "") + "; sensitive and data files are listed by name, never read.")
     w("")
     w("## Directory tree")
     w("```")
-    out.extend(tree(root, ctx_files, max_depth))
+    out.extend(tree(root, ctx_files, max_depth, marks=walker.ignored_listed))
     w("```")
     return "\n".join(out)
 

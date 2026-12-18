@@ -206,28 +206,56 @@ def _drift_column(chain: str) -> str:
     return ", ".join(flags)
 
 
-def _build_evidence(ctx: Context) -> dict[str, set[str]]:
-    """Which platforms a CI job, release script or installer actually builds."""
-    ev: dict[str, set[str]] = {}
+CI_RE = re.compile(r"^\.github/workflows/|codemagic\.ya?ml$|\.gitlab-ci\.yml$|azure-pipelines\.yml$|bitbucket-pipelines\.yml$")
+
+
+def _build_evidence(ctx: Context) -> dict[str, dict]:
+    """Per platform: what compiles it (a release script or CI job running `flutter build`), which CI job runs that
+    script, and what only packages the result (installer, .desktop, AppImage files, MSIX config)."""
+    ev: dict[str, dict] = {}
+
+    def slot(plat: str) -> dict:
+        return ev.setdefault(plat, {"build": set(), "ci": {}, "package": set()})
+
     for rel in ctx.files:
         low = rel.lower()
-        if low.startswith(".github/workflows/") or re.search(r"(^|/)(scripts?|tools)/|codemagic\.ya?ml$|(^|/)fastlane/|\.gitlab-ci\.yml$", low):
+        if CI_RE.search(low) or re.search(r"(^|/)(scripts?|tools)/|(^|/)fastlane/", low):
             for m in BUILD_RE.finditer(ctx.read(rel) or ""):
-                ev.setdefault(BUILD_PLATFORM[m.group(1) or m.group(2)], set()).add(rel)
+                slot(BUILD_PLATFORM[m.group(1) or m.group(2)])["build"].add(rel)
         if re.search(r"\.(iss|nsi|wxs)$", low):
-            ev.setdefault("windows", set()).add(rel)
+            slot("windows")["package"].add(rel)
         if re.search(r"(^|/)linux/packaging/|\.desktop$|appimagebuilder|snapcraft\.ya?ml$|flatpak", low):
-            ev.setdefault("linux", set()).add(rel)
+            slot("linux")["package"].add(rel)
     # A CI job that runs a release script builds what that script builds.
-    for wf in [f for f in ctx.files if f.lower().startswith(".github/workflows/") or re.search(r"codemagic\.ya?ml$|\.gitlab-ci\.yml$", f.lower())]:
-        text = ctx.read(wf) or ""
-        for plat, sources in list(ev.items()):
-            if any(src != wf and src.rsplit("/", 1)[-1] in text and src in text.replace("./", "") for src in sources):
-                sources.add(wf)
+    for wf in [f for f in ctx.files if CI_RE.search(f.lower())]:
+        text = (ctx.read(wf) or "").replace("./", "")
+        for plat, e in ev.items():
+            for script in list(e["build"]):
+                if script != wf and not CI_RE.search(script.lower()) and script in text:
+                    ln = lineno(text, text.find(script))
+                    e["ci"].setdefault(script, []).append(f"{wf}:{ln}")
     return ev
 
 
-def _scan_pubspec(ctx: Context, pub: str, build_ev: dict[str, set[str]]) -> list[Finding]:
+def _platform_note(e: dict | None) -> str:
+    if not e or not (e["build"] or e["package"]):
+        return "folder present; no build script, installer or CI job found for it"
+    parts = []
+    if e["build"]:
+        parts.append("built by: " + ", ".join(
+            s + (f" (run by {', '.join(e['ci'][s])})" if s in e["ci"] else "") for s in sorted(e["build"])))
+    else:
+        parts.append("no build script or CI job found (only packaging)")
+    if e["package"]:
+        folders: dict[str, int] = {}
+        for p in e["package"]:
+            key = p.rsplit("/", 1)[0] + "/" if re.search(r"(^|/)packaging/", p) else p
+            folders[key] = folders.get(key, 0) + 1
+        parts.append("packaged by: " + ", ".join(k + (f" ({n} file{'s' if n != 1 else ''})" if k.endswith("/") else "") for k, n in sorted(folders.items())))
+    return "; ".join(parts)
+
+
+def _scan_pubspec(ctx: Context, pub: str, build_ev: dict[str, dict]) -> list[Finding]:
     out = []
     base = pub.rsplit("/", 1)[0] if "/" in pub else ""
     mod = base
@@ -259,7 +287,7 @@ def _scan_pubspec(ctx: Context, pub: str, build_ev: dict[str, set[str]]) -> list
             out.append(Finding("release", f"{tool} configuration", pub, lineno(text, m.start()), "confirmed", mod,
                                "section in pubspec.yaml", NAME))
             if tool == "msix_config":
-                build_ev.setdefault("windows", set()).add(pub)
+                build_ev.setdefault("windows", {"build": set(), "ci": {}, "package": set()})["package"].add(pub + " (msix_config)")
     gen = any(ln.strip() == "generate: true" for ln in _block(text, "flutter"))
     l10n_files = [f for f in ctx.by_name("l10n.yaml") if not base or f.startswith(base + "/")]
     if gen or l10n_files:
@@ -275,10 +303,11 @@ def _scan_pubspec(ctx: Context, pub: str, build_ev: dict[str, set[str]]) -> list
     for plat in ("android", "ios", "web", "windows", "linux", "macos"):
         folder = f"{base}/{plat}" if base else plat
         if any(f.startswith(folder + "/") for f in ctx.files):
-            built = sorted(build_ev.get(plat, ()))
             out.append(Finding("platform", plat, folder + "/", status="confirmed", module=mod,
-                               notes=("built by: " + ", ".join(built[:4])) if built else
-                               "folder present; no build script, installer or CI job found for it", scanner=NAME))
+                               notes=_platform_note(build_ev.get(plat)), scanner=NAME))
+        elif is_flutter:
+            out.append(Finding("platform", plat, pub, status="confirmed", module=mod,
+                               notes=f"no {plat}/ folder: not a target of this app", scanner=NAME))
     return out
 
 
@@ -361,6 +390,7 @@ def scan(ctx: Context) -> list[Finding]:
     route_widgets: dict[str, list[str]] = {}
     widget_classes: list[tuple[str, str, str, int, str]] = []
     sources: dict[str, str] = {}
+    wrappers = _test_wrappers(ctx)
     for rel in ctx.by_ext(".dart"):
         if _generated(rel):
             continue
@@ -369,7 +399,7 @@ def scan(ctx: Context) -> list[Finding]:
             continue
         mod = ctx.module_of(rel)
         if is_test_path(rel):
-            unit, widget = len(UNIT_TEST_RE.findall(text)), len(WIDGET_TEST_RE.findall(text))
+            unit, widget = _count_tests(rel, text, wrappers)
             kind = ("integration/performance" if re.search(r"(^|/)integration_test/", rel) else
                     "driver" if re.search(r"(^|/)test_driver/", rel) else
                     "helper" if not unit and not widget else
@@ -457,3 +487,48 @@ def _built_by(cls: str, sources: dict[str, str], owners: dict[str, list[tuple[in
                 makers.append(f"{rel}:{lineno(text, m.start())}")
     makers = sorted(set(makers))
     return ("built by " + ", ".join(makers[:3])) if makers else "no route or widget found that builds it"
+
+
+def _top_level_functions(text: str):
+    """(name, body) of each top-level function: a line at column 0 like `void readerTest(...) {` up to the closing `}`."""
+    for m in re.finditer(r"^(?:[A-Za-z_][\w<>?, ]*\s+)?([a-z_]\w*)\s*(?:<[^>]*>)?\s*\(", text, re.M):
+        if m.group(1) in ("main", "if", "for", "while", "switch", "return"):
+            continue
+        brace = text.find("{", m.end())
+        semi = text.find(";", m.end())
+        if brace == -1 or (semi != -1 and semi < brace and "=>" not in text[m.end():semi]):
+            continue
+        end = text.find("\n}", brace)
+        yield m.group(1), text[brace: end if end != -1 else len(text)]
+
+
+def _test_wrappers(ctx: Context) -> dict[str, tuple[str, str]]:
+    """Helpers in test code that declare a test themselves, e.g. `void readerTest(desc, body) { testWidgets(desc, …) }`:
+    name -> (kind, file). Each call to one of them is a test of that kind."""
+    found = {}
+    for rel in ctx.by_ext(".dart"):
+        if not is_test_path(rel) or _generated(rel):
+            continue
+        for name, body in _top_level_functions(ctx.read(rel) or ""):
+            if WIDGET_TEST_RE.search(body):
+                found[name] = ("widget", rel)
+            elif UNIT_TEST_RE.search(body):
+                found[name] = ("unit", rel)
+    return found
+
+
+def _count_tests(rel: str, text: str, wrappers: dict[str, tuple[str, str]]) -> tuple[int, int]:
+    unit, widget = len(UNIT_TEST_RE.findall(text)), len(WIDGET_TEST_RE.findall(text))
+    for name, (kind, where) in wrappers.items():
+        calls = len(re.findall(rf"(?<![\w.]){name}\s*\(", text))
+        if where == rel:
+            calls -= 1                     # the definition itself
+            if kind == "widget":
+                widget -= 1                # the testWidgets() inside the wrapper is not a test of its own
+            else:
+                unit -= 1
+        if kind == "widget":
+            widget += max(calls, 0)
+        else:
+            unit += max(calls, 0)
+    return max(unit, 0), max(widget, 0)

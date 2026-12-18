@@ -245,8 +245,8 @@ def collect(ctx: Context) -> dict:
             info["migrations"].add(str(Path(r).parent.as_posix()))
         stem = Path(name).stem.lower()
         if stem in ("main", "index", "app", "server", "cli", "manage", "wsgi", "asgi", "program", "startup", "__main__") and e in CODE_EXTS:
-            if r.count("/") <= 3:
-                info["entry_points"].append(r)
+            if r.count("/") <= 3 and not (e == ".dart" and not re.search(r"\bmain\s*\(", ctx.read(r) or "")):
+                info["entry_points"].append(r)     # in Dart only a file with main() starts the app (app.dart is the root widget)
         parts = {x.lower() for x in Path(r).parts[:-1]}
         if e in UI_EXTS and not is_test and not generated and not (e == ".dart" and ctx.flags.get("flutter")) \
                 and "components" not in parts and "componentes" not in parts and (

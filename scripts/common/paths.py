@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import re
+import subprocess
 from pathlib import Path, PurePosixPath
 from typing import Iterator
 
@@ -190,10 +191,31 @@ class Walker:
         self.skipped: list[tuple[str, str]] = []
         self.rules = IgnoreRules()
         self._seen_dirs: set[tuple[int, int]] = set()
+        self.ignored_listed: set[str] = set()      # gitignored files still listed by name (sensitive or data)
+        self.tracked_ignored: set[str] = set()     # versioned files that a .gitignore pattern matches: git keeps them
+        self.tracked_dirs: set[str] = set()
+        if respect_gitignore and (self.root / ".git").exists():
+            self._load_tracked_ignored()
         if respect_gitignore:
             excl = self.root / ".git" / "info" / "exclude"
             if excl.is_file():
                 self.rules.add("", excl.read_text(encoding="utf-8", errors="ignore"))
+
+    def _load_tracked_ignored(self) -> None:
+        """Ask git (read-only) which versioned files match an ignore pattern. Without git, patterns alone decide."""
+        try:
+            out = subprocess.run(["git", "-C", str(self.root), "ls-files", "-ci", "--exclude-standard", "-z"],
+                                 capture_output=True, timeout=20, check=False)
+        except (OSError, subprocess.SubprocessError):
+            return
+        if out.returncode != 0:
+            return
+        for rel in out.stdout.decode("utf-8", errors="replace").split("\0"):
+            if rel:
+                self.tracked_ignored.add(rel)
+                parts = rel.split("/")[:-1]
+                for i in range(1, len(parts) + 1):
+                    self.tracked_dirs.add("/".join(parts[:i]))
 
     def _skip(self, rel: str, reason: str) -> None:
         self.skipped.append((rel, reason))
@@ -226,7 +248,7 @@ class Walker:
                     if name in AMBIGUOUS_DIRS:
                         self._skip(rel + "/", "ignored folder name (build output or runtime data in most stacks)")
                     continue  # dependency/cache/build folder: expected, not reported one by one
-                elif self.respect_gitignore and self.rules.ignored(rel, True):
+                elif self.respect_gitignore and self.rules.ignored(rel, True) and rel not in self.tracked_dirs:
                     self._skip(rel + "/", "gitignored")
                 else:
                     keep.append(name)
@@ -239,8 +261,9 @@ class Walker:
                     continue
                 if self.extra_skip and self.extra_skip.search(rel):
                     continue
-                if self.respect_gitignore and self.rules.ignored(rel, False):
+                if self.respect_gitignore and self.rules.ignored(rel, False) and rel not in self.tracked_ignored:
                     if security.is_sensitive(name) or security.is_data_file(name):
+                        self.ignored_listed.add(rel)
                         yield rel  # still listed by name: the docs must warn about it
                     else:
                         self._skip(rel, "gitignored")
