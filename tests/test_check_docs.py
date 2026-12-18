@@ -46,6 +46,16 @@ class Pending(ProjectCase):
         self.assertEqual(codes.count("todo-no-owner"), 1, data["warnings"])
         self.assertEqual(codes.count("todo"), 1, data["warnings"])
 
+    def test_mentions_of_markers_are_not_markers(self):
+        self.files({"docs/README.md": "# Docs\n\n## Cómo leer\n\nLo abierto se marca con `TODO` o con \"Pendiente de confirmar\".\n\n"
+                                      "La duda queda pendiente de confirmar en §3.\n\n"
+                                      "> ⚠️ Pendiente de confirmar: el horario (responde: TI).\n\n"
+                                      "| Clave | `TODO: confirmar quién la custodia — responde: mantenedor` |\n"})
+        code, data = run_json("check_docs.py", str(self.root))
+        self.assertEqual(code, 0, data["errors"])
+        found = [(w["code"], w["line"]) for w in data["warnings"] if w["code"].startswith(("todo", "pending"))]
+        self.assertEqual(found, [("pending", 9), ("todo", 11)], data["warnings"])
+
     def test_inferred_claims_and_assumption_sections_warn(self):
         self.files({"docs/guia.md": "# Guía\n\n## Uso\n\nLa base vive en la carpeta de datos (*Inferido*).\n\n"
                                     "Lo hemos inferido del código, en minúscula no cuenta.\n\n"

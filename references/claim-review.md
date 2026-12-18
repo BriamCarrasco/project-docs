@@ -34,6 +34,9 @@ Toma al menos **10 afirmaciones por documento**, o 15 en un manual de usuario, r
 | **Variantes de un mismo texto** | Un diálogo de confirmación con o sin nombre de carpeta | Busca todas las claves o ramas que muestran ese mensaje. |
 | **Umbrales** | "En ventana ancha se ve el contador" | Comprueba a qué umbral corresponde cada elemento: puede haber varios (720 px, 900 px). |
 | **Dependencias entre capas o módulos** | "La biblioteca solo usa la capa de datos" | Revisa los imports del módulo completo. |
+| **Botones que cambian de efecto según el objeto** | "**Eliminar** en la ficha archiva el libro" (pero si el libro no tiene carpeta, lo borra) | Busca las condiciones del manejador (`if`, `switch`, operador ternario) y describe cada rama: con carpeta o sin ella, uno o varios, propio o ajeno. |
+| **Reglas de fusión al importar o sincronizar** | "La importación nunca sobrescribe hacia atrás" | Recorre el código campo por campo y anota cuáles solo avanzan (el más reciente gana), cuáles solo rellenan lo vacío, cuáles **pisan** lo local y cuáles se ponen en nulo. |
+| **Elementos que dependen del tamaño de pantalla** | "En ventanas de 1000 px se ve **Esta semana**" | Además del umbral, busca las condiciones de datos que acompañan al elemento (si hay un libro empezado, si la lista está vacía). |
 | **Hechos que repiten varios documentos** | La ruta de la base, la versión del esquema, el comportamiento sin un componente opcional | Compara lo que dice cada documento (ver § Hechos compartidos). |
 
 Además de la muestra, revisa toda sección "Supuestos", "Pendientes" o `TODO`: lo que el código responde no es un supuesto, y una recomendación no es un hecho (`evidence.md` § Cuando no se puede preguntar).
@@ -67,6 +70,8 @@ Severidades, iguales que en AUDIT: **Alta** si la afirmación es falsa o el proc
 
 ## Después de la revisión
 
+- **Comprueba cada hallazgo antes de corregir.** El revisor también se equivoca: puede contar mal, leer una rama que no corresponde o confundir una llamada interna con una prueba. Abre el código que cita y confirma la diferencia. Un hallazgo que no se confirma no se aplica; si muestra que el texto se presta a confusión, aclara el texto.
 - **En CREATE y UPDATE:** corrige cada afirmación falsa, y en cada corrección busca el mismo hecho en los demás documentos. Si la diferencia entre el documento y el código es un **bug del código**, no la conviertas en supuesto: documenta lo que hace hoy la aplicación, marca el punto *En revisión* y repórtalo en el resumen final.
 - **En AUDIT:** informa los hallazgos; no corrijas nada.
-- **En el resumen final,** da la cifra: "N afirmaciones revisadas, M falsas, todas corregidas". Un resultado de 0 errores en los scripts no reemplaza esta cifra.
+- **En el resumen final,** da la cifra: "N afirmaciones revisadas, M falsas, todas corregidas", y cuántos hallazgos del revisor no se confirmaron.
+- **Si un revisor se corta** (límite de uso, error de la API), reanúdalo con un mensaje en vez de lanzar uno nuevo: conserva lo que ya revisó. Un resultado de 0 errores en los scripts no reemplaza esta cifra.

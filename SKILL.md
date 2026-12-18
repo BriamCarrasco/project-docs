@@ -103,7 +103,7 @@ Lo que el código no responde **se pregunta**. Un `TODO` obliga a alguien a volv
 - Si una respuesta llega vacía, vuelve a preguntar. Integra cada respuesta como hecho (*Confirmado*). Si contradice el código, avisa: puede ser un bug.
 - **Marcador solo como último recurso**, si el desarrollador no lo sabe o pide dejarlo para después, siempre con responsable:
   - documentos técnicos: `TODO: <qué falta> — responde: <rol>`
-  - manual de usuario: `> ⚠️ Pendiente de confirmar: <qué falta> (responde: <rol>)`
+  - manual de usuario: `> ⚠️ Pendiente de confirmar: <qué falta>. La app sugiere <respuesta> (responde: <rol>)`, sin rutas de código
 - Si no puedes preguntar (subagente o ejecución no interactiva), no marques: devuelve las preguntas a quien te encargó el trabajo.
 - **Si el usuario pide que no le hagas preguntas** (una prueba, una primera versión rápida), no inventes las respuestas ni las juntes en una sección de "supuestos". Clasifica cada duda según `evidence.md` § Cuando no se puede preguntar: lo que responde el código se comprueba, un posible bug queda *En revisión*, una recomendación va como *Propuesto*, y solo lo que sabe una persona queda como `TODO` con la respuesta que sugiere el código y quién debe responder. Avísale a los redactores al encargarles el trabajo.
 

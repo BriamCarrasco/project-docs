@@ -20,7 +20,9 @@ ERRORS (exit code 1)
 WARNINGS
   - an anchor that works in another viewer but not in the one the project uses
   - TODO, "Pendiente de confirmar" and pending screenshots ([CAPTURA: …]); a TODO or pending note without
-    "responde: <rol>" gets its own code (todo-no-owner, pending-no-owner)
+    "responde: <rol>" gets its own code (todo-no-owner, pending-no-owner). A word only mentioned in `code` or in
+    quotes ("los `TODO`") is not a marker, unless the quoted text is a full one (`TODO: …`); "Pendiente de
+    confirmar" counts only as the marker, with its colon
   - published *Inferido* claims and sections that collect unconfirmed assumptions ("Supuestos sin confirmar");
     the SRS section "Supuestos y dependencias" is not flagged
   - documents loose in docs/ when the project uses numbered folders (docs/NN-tema/)
@@ -68,7 +70,11 @@ DOCS_ROOT_OK = {"readme.md", "_sidebar.md", "_navbar.md", "_coverpage.md", "inde
 ROOT_DOC_RE = re.compile(r"(readme|changelog|contributing|security|code_of_conduct)", re.I)
 TODO_RE = re.compile(r"\bTODO\b|\bPENDIENTE:")  # case-sensitive: "todo"/"Pendiente" are normal Spanish words
 SHOT_RE = re.compile(r"\[(CAPTURA|SCREENSHOT)\s*:", re.I)
-PENDING_RE = re.compile(r"Pendiente de confirmar|To be confirmed", re.I)
+PENDING_RE = re.compile(r"Pendiente de confirmar\s*:|To be confirmed\s*:", re.I)   # the marker, not the phrase
+# Text that only mentions a marker ("los `TODO`", "el aviso \"Pendiente de confirmar\"") is not a marker.
+MENTION_RE = re.compile(r"`[^`]*`|\"[^\"\n]*\"|«[^»\n]*»|“[^”\n]*”")
+# …unless the quoted or code text is itself a full marker: `TODO: confirmar … — responde: …`.
+MARKER_START_RE = re.compile(r"[`\"«“]\s*(?:TODO\s*:|PENDIENTE:|(?:⚠️\s*)?(?:Pendiente de confirmar|To be confirmed)\s*:)", re.I)
 OWNER_RE = re.compile(r"\b(responde|responsable|owner|answers?)\s*:", re.I)
 # The evidence level, capitalised as the skill writes it; lowercase "inferido" is ordinary Spanish.
 INFERRED_RE = re.compile(r"\bInferid[oa]s?\b|\bInferred\b")
@@ -639,9 +645,10 @@ def check_file(root: Path, f: Path, rel: str, text: str, ctx: dict, rep: Report)
                 if (root / first).is_dir() and paths.safe_join(root, path_s) is not None and not (root / path_s).exists():
                     rep.warn("source-ref-missing", rel, ln, f"`{span}` does not exist in the repository")
         no_owner = "" if OWNER_RE.search(line) else " (no owner: add 'responde: <rol>')"
-        if TODO_RE.search(line):
+        prose = MENTION_RE.sub(lambda m: m.group(0) if MARKER_START_RE.match(m.group(0)) else "", line)
+        if TODO_RE.search(prose):
             rep.warn("todo" if not no_owner else "todo-no-owner", rel, ln, f"TODO{no_owner} — {line.strip()[:100]}")
-        if PENDING_RE.search(line) and not is_inventory:
+        if PENDING_RE.search(prose) and not is_inventory:
             rep.warn("pending" if not no_owner else "pending-no-owner", rel, ln,
                      f"pendiente de confirmar{no_owner} — {line.strip()[:100]}")
         if (not is_inventory and not history_doc and INFERRED_RE.search(line)

@@ -227,10 +227,10 @@ No lo inventes ni lo dejes pendiente: **pregúntaselo al desarrollador** (`SKILL
 
 Casos típicos: un correo cuya plantilla vive en un servicio externo, un comportamiento que depende de datos de producción, un permiso que se decide en otro sistema, la URL de producción o el contacto de soporte.
 
-Solo si el desarrollador no lo sabe o pide dejarlo para después, documenta lo que sí se sabe y marca el resto, indicando quién debe responder:
+Solo si el desarrollador no lo sabe o pide dejarlo para después, o si el usuario pidió que no le hicieras preguntas, documenta lo que sí se sabe y marca el resto, indicando quién debe responder. Si el código sugiere una respuesta, inclúyela con palabras del lector, sin rutas de archivo: así quien revise el manual solo tiene que confirmar o corregir.
 
 ```markdown
-> ⚠️ Pendiente de confirmar: a quién llega el correo de bienvenida (responde: TI).
+> ⚠️ Pendiente de confirmar: a quién llega el correo de bienvenida. La app sugiere que le llega a la persona asignada (responde: TI).
 ```
 
 ## Paso 3: Verificación de cobertura (obligatoria antes de terminar)

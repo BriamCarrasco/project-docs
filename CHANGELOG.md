@@ -12,7 +12,9 @@
 - Revisión de afirmaciones contra el código (`references/claim-review.md`), obligatoria antes de entregar en CREATE y parte de UPDATE y AUDIT. Prioriza las afirmaciones absolutas, los conteos, las negativas, las acciones destructivas y las que tienen varios puntos de entrada. Si hay subagentes, la hace un revisor que no redactó el documento.
 - Modo sin preguntas (`evidence.md` § Cuando no se puede preguntar): cada duda se comprueba en el código, se marca *En revisión* (posible bug), *Propuesto* (recomendación) o `TODO` con la respuesta sugerida y quién debe responder. Ya no se juntan en una sección de supuestos.
 - Hechos compartidos en proyectos grandes (`large-projects.md`): los hechos que repiten varios documentos se fijan antes de repartir, los redactores devuelven las contradicciones, y al corregir un hecho se busca en todos los documentos.
-- `check_docs.py` avisa cuando se publica algo *Inferido*, cuando hay una sección de supuestos sin confirmar y cuando un `TODO` o pendiente no dice quién responde.
+- `check_docs.py` avisa cuando se publica algo *Inferido*, cuando hay una sección de supuestos sin confirmar y cuando un `TODO` o pendiente no dice quién responde. Una palabra solo mencionada en `código` o entre comillas no cuenta como pendiente.
+- Revisión de afirmaciones, tras la segunda prueba con la app Flutter: cada hallazgo del revisor se comprueba antes de corregir; nuevos patrones a revisar (botones que cambian de efecto según el objeto, reglas de fusión al importar campo por campo, elementos que dependen del tamaño de pantalla y de los datos); un revisor cortado se reanuda.
+- Los pendientes del manual llevan la respuesta que sugiere la app, en palabras del lector.
 
 ### Cambiado
 - `check_docs.py`: valida las fuentes y anclas de los inventarios, estados `[-]`/`[?]`, el total declarado, anclas por visor (GitHub, Docsify, MkDocs), comandos por carpeta y `--json`. Ruta inexistente en `--files` → salida 2; sin documentos → salida 1; los pares de idioma solo se exigen con `--bilingual`.
