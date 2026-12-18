@@ -1,16 +1,11 @@
 """Rust: Cargo.toml (package, edition, workspace members, dependencies, binaries), modules, entry points,
-candidate public API, web routes (axum/actix) and tests. Uses tomllib (Python 3.11+); on 3.10 a conservative
-line reading is used and reported as heuristic."""
+candidate public API, web routes (axum/actix) and tests. Cargo.toml is read with base.read_toml:
+exact with tomllib (Python 3.11+); on 3.10 a small reader, reported as heuristic."""
 from __future__ import annotations
 
 import re
 
-from .base import Context, Finding, lineno
-
-try:
-    import tomllib
-except ImportError:  # Python 3.10
-    tomllib = None
+from .base import Context, Finding, lineno, read_toml as _toml
 
 NAME = "rust"
 NOTABLE = {"tokio": "async runtime: Tokio", "axum": "web: Axum", "actix-web": "web: Actix Web", "rocket": "web: Rocket",
@@ -25,26 +20,6 @@ ACTIX_RE = re.compile(r"#\[(get|post|put|patch|delete)\(\s*\"([^\"]+)\"")
 
 def applies(ctx: Context) -> bool:
     return bool(ctx.by_name("Cargo.toml"))
-
-
-def _toml(text: str) -> tuple[dict, bool]:
-    if tomllib is not None:
-        try:
-            return tomllib.loads(text), True
-        except tomllib.TOMLDecodeError:
-            return {}, False
-    data: dict = {}
-    section = None
-    for line in text.splitlines():
-        s = line.split("#", 1)[0].strip()
-        m = re.match(r"^\[+([\w.\-]+)\]+$", s)
-        if m:
-            section = data.setdefault(m.group(1), {})
-            continue
-        m = re.match(r"^([\w\-]+)\s*=\s*(.+)$", s)
-        if m and section is not None:
-            section[m.group(1)] = m.group(2).strip().strip('"')
-    return data, False
 
 
 def scan(ctx: Context) -> list[Finding]:

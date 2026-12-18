@@ -20,6 +20,12 @@ from pathlib import Path
 
 from common import paths, security
 
+try:
+    import tomllib
+except ImportError:  # Python 3.10: read_toml falls back to a small reader
+    tomllib = None
+
+
 
 @dataclass
 class Finding:
@@ -117,3 +123,56 @@ def simple_yaml_sections(text: str) -> dict[str, dict[str, str]]:
         if indent == child_indent:
             out[top][m.group(1)] = m.group(2).strip().strip("'\"")
     return out
+
+
+def _toml_value(v: str):
+    """A TOML value from the fallback reader: string, list of strings, inline table or bare word."""
+    v = v.strip()
+    if v.startswith("["):
+        return [x for x in re.findall(r'"([^"]*)"|\'([^\']*)\'', v) for x in x if x] if '"' in v or "'" in v else []
+    if v.startswith("{"):
+        return {k: _toml_value(x) for k, x in re.findall(r'([\w\-]+)\s*=\s*("[^"]*"|\'[^\']*\'|\[[^\]]*\]|[^,}]+)', v[1:-1])}
+    return v.strip('"\'')
+
+
+def read_toml(text: str) -> tuple[dict, bool]:
+    """Parse a TOML manifest (Cargo.toml, pyproject.toml). With tomllib (3.11+) the result is exact ("confirmed"); on 3.10 a small reader covers what
+    those manifests use — [a.b] and [[a]] headers, strings, lists (also over several lines) and inline tables — and
+    its findings are reported as heuristic."""
+    if tomllib is not None:
+        try:
+            return tomllib.loads(text), True
+        except tomllib.TOMLDecodeError:
+            return {}, False
+    data: dict = {}
+    table: dict | None = None
+    pending_key, pending = None, ""
+    for line in text.splitlines():
+        s = re.sub(r"\s+#.*$|^#.*$", "", line).strip()
+        if pending_key is not None:            # a list that spans several lines
+            pending += " " + s
+            if "]" in s:
+                table[pending_key] = _toml_value(pending)
+                pending_key = None
+            continue
+        m = re.match(r"^(\[\[?)\s*([\w.\-]+)\s*\]\]?$", s)
+        if m:
+            parts = m.group(2).split(".")
+            node = data
+            for part in parts[:-1]:
+                node = node.setdefault(part, {})
+            if m.group(1) == "[[":
+                lst = node.setdefault(parts[-1], [])
+                table = {}
+                lst.append(table)
+            else:
+                table = node.setdefault(parts[-1], {})
+            continue
+        m = re.match(r"^([\w\-]+)\s*=\s*(.+)$", s)
+        if m and table is not None:
+            key, val = m.group(1), m.group(2).strip()
+            if val.startswith("[") and "]" not in val:
+                pending_key, pending = key, val
+                continue
+            table[key] = _toml_value(val)
+    return data, False

@@ -62,6 +62,38 @@ class Secrets(unittest.TestCase):
         self.assertTrue(security.is_data_file("app.sqlite3"))
 
 
+class TomlFallback(unittest.TestCase):
+    """The reader used when tomllib is missing (Python 3.10). Forced here so every Python version tests it."""
+
+    CARGO = ('[package]\nname = "api" # comentario\nversion = "0.3.0"\n\n'
+             '[workspace]\nmembers = [\n  "crates/*",   # todos\n  "tools/cli",\n]\n\n'
+             '[dependencies]\naxum = "0.7"\ntokio = { version = "1", features = ["full"] }\nserde = { workspace = true }\n\n'
+             '[workspace.dependencies]\nanyhow = "1"\n\n[[bin]]\nname = "servidor"\npath = "src/bin/servidor.rs"\n')
+
+    def setUp(self):
+        from scanners import base
+        self.base = base
+        self._saved = base.tomllib
+        base.tomllib = None
+
+    def tearDown(self):
+        self.base.tomllib = self._saved
+
+    def test_cargo_without_tomllib(self):
+        data, exact = self.base.read_toml(self.CARGO)
+        self.assertFalse(exact)
+        self.assertEqual(data["package"], {"name": "api", "version": "0.3.0"})
+        self.assertEqual(data["workspace"]["members"], ["crates/*", "tools/cli"])
+        self.assertEqual(data["workspace"]["dependencies"], {"anyhow": "1"})
+        self.assertEqual(data["dependencies"]["tokio"], {"version": "1", "features": ["full"]})
+        self.assertEqual(data["bin"], [{"name": "servidor", "path": "src/bin/servidor.rs"}])
+
+    def test_pyproject_without_tomllib(self):
+        data, _ = self.base.read_toml('[project]\nname = "app"\nrequires-python = ">=3.10"\n'
+                                      'dependencies = ["fastapi>=0.110", "pydantic"]\n')
+        self.assertEqual(data["project"]["dependencies"], ["fastapi>=0.110", "pydantic"])
+
+
 class Markdown(unittest.TestCase):
     def test_slugs(self):
         self.assertEqual(md.slug_github("2.1. Iniciar sesión"), "21-iniciar-sesión")

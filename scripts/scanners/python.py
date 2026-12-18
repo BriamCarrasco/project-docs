@@ -1,14 +1,10 @@
-"""Python: requirements*.txt, pyproject.toml, Pipfile (dependencies, console scripts, required version)."""
+"""Python: requirements*.txt, pyproject.toml, Pipfile (dependencies, console scripts, required version).
+pyproject.toml is read with base.read_toml: exact with tomllib (3.11+), heuristic on 3.10."""
 from __future__ import annotations
 
 import re
 
-from .base import Context, Finding
-
-try:
-    import tomllib
-except ImportError:  # Python 3.10
-    tomllib = None
+from .base import Context, Finding, read_toml
 
 NAME = "python"
 
@@ -38,19 +34,14 @@ def scan(ctx: Context) -> list[Finding]:
     for py in ctx.by_name("pyproject.toml"):
         mod = ctx.module_of(py)
         text = ctx.read(py)
-        data = {}
-        if tomllib is not None:
-            try:
-                data = tomllib.loads(text)
-            except tomllib.TOMLDecodeError:
-                data = {}
+        data, exact = read_toml(text)
         proj = data.get("project") or {}
         req = proj.get("requires-python") or (re.search(r"requires-python\s*=\s*['\"]([^'\"]+)", text) or [None, None])[1]
-        out.append(Finding("stack", f"Python package {proj.get('name', '')}".strip(), py, status="confirmed" if data else "heuristic",
+        out.append(Finding("stack", f"Python package {proj.get('name', '')}".strip(), py, status="confirmed" if exact else "heuristic",
                            module=mod, notes=f"version {proj.get('version', '-')}; requires-python {req or '-'}", scanner=NAME))
         for dep in proj.get("dependencies") or []:
             name = re.split(r"[<>=~!;\[ ]", dep, 1)[0]
-            out.append(Finding("dependency", name.lower(), py, status="confirmed", module=mod, notes=dep, scanner=NAME))
+            out.append(Finding("dependency", name.lower(), py, status="confirmed" if exact else "heuristic", module=mod, notes=dep, scanner=NAME))
     for f in ctx.by_name(".python-version"):
         out.append(Finding("stack", f"Python {ctx.read(f).strip()[:20]}", f, status="confirmed", module=ctx.module_of(f), scanner=NAME))
     return out

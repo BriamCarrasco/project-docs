@@ -16,5 +16,6 @@
 - Formato único de pendientes con responsable.
 
 ### Corregido
+- Python 3.10: sin `tomllib`, los escáneres de Rust y Python leen `Cargo.toml` y `pyproject.toml` con un lector propio (listas, tablas en línea y secciones con punto), compartido en `scanners/base.py`.
 - `check_ui_texts.py`: un mensaje de la app que trae sus propias comillas rectas se verifica completo, en vez de cortarse en varias citas.
 - `NameError` (`INVENTORY_NAME`) en `check_docs.py`.
