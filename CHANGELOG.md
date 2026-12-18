@@ -1,6 +1,6 @@
 # Changelog
 
-## [2.0.0] — sin publicar
+## [2.0.0] — 2026-12-18
 
 ### Agregado
 - Modos CREATE, UPDATE, AUDIT, VALIDATE y REORGANIZE (`references/workflows.md`).
