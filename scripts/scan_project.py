@@ -81,6 +81,8 @@ def merge(info: dict, findings: list[Finding]) -> list[Finding]:
             info["routes"].append((method, path or "/", f.loc, f.module))
         elif f.category == "ui_route":
             info["ui_routes"].add((f.id, f.loc))
+            if f.notes:
+                info.setdefault("ui_route_notes", {})[f"{f.id} {f.loc}"] = f.notes
         elif f.category == "model":
             info["models"].append((f.id, f.notes or f.scanner, f.loc))
         elif f.category == "env":
@@ -88,6 +90,8 @@ def merge(info: dict, findings: list[Finding]) -> list[Finding]:
         elif f.category == "test":
             if f.source not in info["tests"]:
                 info["tests"].append(f.source)
+            if f.notes:
+                info.setdefault("test_notes", {})[f.source] = f.notes
         elif f.category == "screen":
             if f.source not in info["ui"]:
                 info["ui"].append(f.source)
@@ -216,7 +220,8 @@ def render(root: Path, info: dict, findings: list[Finding], evidence: list[Findi
     if info["ui_routes"]:
         w(f"## Client-side routes ({len(info['ui_routes'])}) — screens the user navigates to")
         for path_, loc in sorted(info["ui_routes"])[:CAP["ui_routes"]]:
-            w(f"- `{path_}` — `{loc}`")
+            note = info.get("ui_route_notes", {}).get(f"{path_} {loc}")
+            w(f"- `{path_}` — `{loc}`" + (f" — {note}" if note else ""))
         if len(info["ui_routes"]) > CAP["ui_routes"]:
             w(f"- … {len(info['ui_routes']) - CAP['ui_routes']} more")
         w("")
@@ -275,13 +280,21 @@ def render(root: Path, info: dict, findings: list[Finding], evidence: list[Findi
     for d in info["docs"] or ["none"]:
         w(f"- `{d}`" if d != "none" else "- none")
     w("")
+    if info["third_party_licenses"]:
+        folders = sorted({t.rsplit("/", 1)[0] for t in info["third_party_licenses"]})
+        w(f"## Third-party licenses ({len(info['third_party_licenses'])} files) — bundled fonts, libraries and binaries; "
+          "list them in the README credits or the release guide, not as project docs")
+        for fo in folders[:30]:
+            w(f"- `{fo}/` ({sum(1 for t in info['third_party_licenses'] if t.rsplit('/', 1)[0] == fo)})")
+        w("")
     import re
     test_rx = re.compile(r"\.(test|spec)\.\w+$|_test\.(py|go|dart)$|(^|/)test_[^/]*\.py$|(Tests?|Spec|IT)\.(cs|java|kt)$|(^|/)tests/.*\.rs$|\.rs$")
     test_files = [t for t in info["tests"] if test_rx.search(t)]
     helpers = [t for t in info["tests"] if t not in test_files]
     w(f"## Tests ({len(test_files)} test files, {len(helpers)} helpers) — the test plan lists every test file")
     for t in test_files:
-        w(f"- `{t}`")
+        note = info.get("test_notes", {}).get(t)
+        w(f"- `{t}`" + (f" — {note}" if note else ""))
     if helpers:
         w("Helpers and fixtures: " + ", ".join(f"`{h}`" for h in helpers[:20]) + (" …" if len(helpers) > 20 else ""))
     w("")

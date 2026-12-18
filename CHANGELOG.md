@@ -24,6 +24,12 @@
 - Carpetas como `storage`, `bin` o `build` dentro del código fuente ya no se saltan (Rust `src/bin/`, Flutter `lib/data/storage/`); fuera de él se saltan y se informan.
 - Sin falsos positivos: tablas sacadas de SQL de pruebas, roles ARIA de EPUB (`doc-*`), "tareas programadas" por palabras como *acronym*, código generado y archivos como `tokens.dart` marcados como sensibles.
 - El árbol de carpetas respeta `.gitignore` y coincide con los conteos.
+- Segunda prueba con la app Flutter:
+  - el inventario muestra el tipo de cada prueba y el nombre y widget de cada ruta; cada pantalla dice qué ruta o qué widget la construye;
+  - reconoce `flutter build` escrito como lista de argumentos y el CI que llama a un script de publicación;
+  - las licencias de terceros (fuentes, librerías, binarios) salen en su propia sección, no como documentación;
+  - ya no toma como permiso una comparación con un rol ARIA, como tarea programada un `Timer.periodic`, ni como mensaje al usuario el texto de una excepción;
+  - cuenta líneas de GLSL e Inno Setup, reconoce `.cc` como C++ y muestra el filtro `MAIN`/`LAUNCHER` de Android.
 - Se detectan `--dart-define` (`bool/int/String.fromEnvironment`), archivos de publicación (scripts de release, `.iss`, `.desktop`, fastlane…), más manifiestos y documentos como `AGENTS.md` y `ATTRIBUTION.md`.
 - Python 3.10: sin `tomllib`, los escáneres de Rust y Python leen `Cargo.toml` y `pyproject.toml` con un lector propio (listas, tablas en línea y secciones con punto), compartido en `scanners/base.py`.
 - `check_ui_texts.py`: un mensaje de la app que trae sus propias comillas rectas se verifica completo, en vez de cortarse en varias citas.

@@ -30,7 +30,7 @@ final router = GoRouter(routes: [
   GoRoute(path: '/settings', builder: (c, s) => const SettingsScreen(), routes: [
     GoRoute(path: 'origin', builder: (c, s) => const OriginScreen()),
   ]),
-  GoRoute(path: '/reader/:id', name: 'reader', pageBuilder: (c, s) => NoTransitionPage(child: ReaderScreen(id: s.pathParameters['id']!))),
+  GoRoute(path: '/reader/:id', name: 'reader', pageBuilder: (c, s) => NoTransitionPage(child: ReaderEntry(id: s.pathParameters['id']!))),
 ]);
 """
 
@@ -42,7 +42,7 @@ class FlutterLanna(ProjectCase):
         super().setUp()
         widgets = "\n".join(f"class {c} extends StatelessWidget {{}}" for c in
                             ("LibraryShell", "LibraryScreen", "CollectionsScreen", "CollectionScreen", "SettingsScreen", "OriginScreen",
-                             "ReaderScreen", "EmptyLibraryView", "NativePage", "_LevelView", "_ErrorView"))
+                             "ReaderEntry", "EmptyLibraryView", "NativePage", "_LevelView", "_ErrorView"))
         self.files({
             ".gitignore": "lib/curl_lab/\ndesign/\n",
             "pubspec.yaml": ("name: lanna\nversion: 0.1.0\nenvironment:\n  sdk: '>=3.5.0 <4.0.0'\n"
@@ -60,12 +60,19 @@ class FlutterLanna(ProjectCase):
             "lib/core/router/app_router.dart": ROUTER,
             "lib/features/library/widgets.dart": widgets,
             "lib/features/reader/native/paginator.dart": "class Paginator { void paginar() {} }\n",
+            "lib/features/reader/reader_screen.dart": "class ReaderScreen extends ConsumerStatefulWidget {}\n",
+            "lib/features/reader/reader_entry.dart": ("class ReaderEntry extends ConsumerWidget {\n  Widget build(c, ref) {\n"
+                                                     "    return ReaderScreen(id: id);\n  }\n}\n"),
+            "lib/data/comic/comic_archive.dart": "void w() { throw UnsupportedError('read only archive'); }\n",
+            "assets/licenses/pdfium/LICENSE": "BSD", "assets/licenses/libarchive/COPYING.txt": "BSD",
+            "assets/fonts/Manrope/OFL.txt": "OFL",
+            "linux/runner/main.cc": "int main() {}\n",
             "lib/data/storage/random_source.dart": "import 'dart:ffi';\nfinal lib = DynamicLibrary.open('libc.so.6');\n",
             "lib/data/comic/libarchive.dart": "final a = DynamicLibrary.open(nombreLib());\n",
             "lib/data/library/folder_access.dart": "const canal = MethodChannel('lanna/saf');\n",
-            "lib/data/epub/epub_document.dart": "// an acronym list\nfinal role = 'doc-pagebreak';\n",
+            "lib/data/epub/epub_document.dart": "// an acronym list\nfinal role = 'doc-pagebreak';\nvoid f() { if (role == 'doc-pagebreak') {} }\n",
             "lib/core/theme/tokens.dart": "const radioBorde = 12.0;\n",
-            "lib/perf_probe.dart": "const medir = bool.fromEnvironment('LANNA_PERF');\n",
+            "lib/perf_probe.dart": "const medir = bool.fromEnvironment('LANNA_PERF');\nfinal t = Timer.periodic(d, (_) {});\n",
             "lib/state.dart": ("final libros = StreamProvider<List<Libro>>((ref) => ref.watch(repo).libros());\n"
                                "final progreso = FutureProvider.family<double, int>((ref, id) async => 0);\n"
                                "final ajustes = NotifierProvider<Ajustes, Estado>(Ajustes.new);\n"),
@@ -78,22 +85,23 @@ class FlutterLanna(ProjectCase):
             "lib/data/local/app_database.dart": "@DriftDatabase(tables: [Books, Bookmarks])\nclass Db { int get schemaVersion => 20; }\n",
             "lib/curl_lab/experimento.dart": "class CurlLab {}\n",
             "design/maqueta.txt": "x",
-            "shaders/page_curl.frag": "void main() {}\n",
+            "shaders/page_curl.frag": "void main() {\n}\n",
             "test/data/migration_test.dart": "void main() { test('m', () { db.execute('CREATE TABLE books_old (id INTEGER)'); }); }\n",
             "test/widget_test.dart": "void main() { testWidgets('a', (t) async {}); testWidgets('b', (t) async {}); }\n",
             "test/support/reader_harness.dart": "class Harness {}\n",
             "integration_test/perf_test.dart": "void main() { testWidgets('scroll', (t) async {}); }\n",
             "android/app/src/main/AndroidManifest.xml": (
                 '<manifest><uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>'
-                '<application><activity><intent-filter><action android:name="android.intent.action.MAIN"/></intent-filter>'
+                '<application><activity><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>'
                 '<intent-filter><action android:name="android.intent.action.VIEW"/><data android:mimeType="application/epub+zip"/></intent-filter>'
                 '</activity></application><queries><intent><action android:name="android.intent.action.OPEN_DOCUMENT_TREE"/></intent></queries></manifest>'),
             "android/app/src/main/kotlin/cl/lanna/MainActivity.kt": 'MethodChannel(engine.dartExecutor.binaryMessenger, "lanna/saf")\n',
             "android/key.properties": "storePassword=x\n",
-            "windows/runner/main.cpp": "//", "linux/main.cc": "//", "macos/Runner/AppDelegate.swift": "//",
+            "windows/runner/main.cpp": "//", "macos/Runner/AppDelegate.swift": "//",
             "windows/installer/lanna.iss": "[Setup]\n", "linux/packaging/lanna.desktop": "[Desktop Entry]\n",
-            "scripts/release.ps1": "flutter build apk --release\nflutter build windows\n",
-            ".github/workflows/linux.yml": "steps:\n  - run: flutter build linux\n",
+            "scripts/release.ps1": "& flutter @('build', 'apk', '--release')\n& flutter build windows\n",
+            "scripts/release-linux.sh": "flutter build linux --release\n",
+            ".github/workflows/linux.yml": "steps:\n  - run: ./scripts/release-linux.sh\n",
             "AGENTS.md": "# Agentes\n", "ATTRIBUTION.md": "# Créditos\n", "LICENSE": "GPL",
         })
         code, self.data = run_json("scan_project.py", str(self.root))
@@ -112,7 +120,7 @@ class FlutterLanna(ProjectCase):
     def test_02_03_screens_are_route_targets_and_public(self):
         screens = self.ids("screen")
         self.assertEqual(screens, {"LibraryShell", "LibraryScreen", "CollectionsScreen", "CollectionScreen", "SettingsScreen",
-                                   "OriginScreen", "ReaderScreen"})
+                                   "OriginScreen", "ReaderEntry", "ReaderScreen"})
         self.assertNotIn("lib/features/reader/native/paginator.dart", self.data["ui"])
 
     def test_04_routes_nested_named_unique(self):
@@ -122,13 +130,14 @@ class FlutterLanna(ProjectCase):
                          ["/collections", "/collections/:id", "/library", "/reader/:id", "/settings", "/settings/origin"])
         self.assertEqual(len(self.data["ui_routes"]), len(paths))          # no second copy from the generic pass
         self.assertIn("name 'collection' → CollectionScreen", self.note("ui_route", "/collections/:id"))
-        self.assertIn("→ ReaderScreen", self.note("ui_route", "/reader/:id"))
+        self.assertIn("→ ReaderEntry", self.note("ui_route", "/reader/:id"))
         self.assertIn("LibraryShell", self.note("ui_route", "ShellRoute (layout)"))
 
     def test_05_06_no_tables_from_tests_no_aria_roles(self):
         models = {m[0] for m in self.data["models"]}
         self.assertNotIn("books_old", models)
         self.assertEqual(self.data["roles"], [])
+        self.assertEqual(self.data["perm_checks"], [])
 
     def test_07_08_no_false_sensitive_or_jobs(self):
         self.assertNotIn("lib/core/theme/tokens.dart", self.data["sensitive_code"])
@@ -167,11 +176,25 @@ class FlutterLanna(ProjectCase):
         self.assertTrue(tests["test/support/reader_harness.dart"].startswith("helper"))
         self.assertIn("GLSL", self.data["langs"])
         self.assertIn("Inno Setup", self.data["langs"])
-        self.assertTrue({"AGENTS.md", "ATTRIBUTION.md"} <= set(self.data["docs"]))
+        self.assertTrue({"AGENTS.md", "ATTRIBUTION.md", "LICENSE"} <= set(self.data["docs"]))
+        self.assertEqual(len(self.data["third_party_licenses"]), 3)
+        self.assertFalse([d for d in self.data["docs"] if d.startswith("assets/")])
+        self.assertIn("## Third-party licenses (3 files)", self.md)
+        self.assertGreater(self.data["lines"]["GLSL"], 0)
+        self.assertIn("linux/runner/main.cc", self.data["entry_points"])
+        self.assertEqual(self.data["messages"], [])                       # an exception text is not a message for the user
+        self.assertIn("intent filter MAIN/LAUNCHER", channels)
+        self.assertIn("built by ReaderEntry (lib/features/reader/reader_entry.dart:3)", self.note("screen", "ReaderScreen"))
+        self.assertIn("built by route /reader/:id", self.note("screen", "ReaderEntry"))
+        self.assertIn("`/collections/:id` — `lib/core/router/app_router.dart:", self.md)
+        self.assertIn("GoRoute name 'collection' → CollectionScreen", self.md)
+        self.assertIn("`test/widget_test.dart` — widget: 2 test(s)", self.md)
         self.assertTrue({"scripts/release.ps1", "windows/installer/lanna.iss", "linux/packaging/lanna.desktop"} <= set(self.data["release"]))
 
     def test_platforms_say_how_they_are_built(self):
-        self.assertIn("scripts/release.ps1", self.note("platform", "android"))
+        self.assertIn("scripts/release.ps1", self.note("platform", "android"))     # 'build', 'apk' as a list
+        self.assertIn("scripts/release.ps1", self.note("platform", "windows"))
+        self.assertIn("scripts/release-linux.sh", self.note("platform", "linux"))
         self.assertIn("windows/installer/lanna.iss", self.note("platform", "windows"))
         self.assertIn(".github/workflows/linux.yml", self.note("platform", "linux"))
         self.assertIn("no build script, installer or CI job", self.note("platform", "macos"))

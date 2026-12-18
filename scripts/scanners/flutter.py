@@ -41,7 +41,9 @@ PROVIDER_RE = re.compile(r"final\s+(\w+)\s*=\s*(\w*Provider(?:\.\w+)*)\s*[<(]|"
                          r"@[Rr]iverpod(?:\([^)]*\))?\s+(?:class\s+(\w+)|[\w<>?, ]+?\s+(\w+)\s*\()")
 FFI_RE = re.compile(r"DynamicLibrary\.(open|process|executable)\(\s*([^)]*)\)|@Native<")
 CHANNEL_RE = re.compile(r"\b(MethodChannel|EventChannel|BasicMessageChannel)\(\s*['\"]([^'\"]+)['\"]")
-BUILD_RE = re.compile(r"flutter\s+build\s+(apk|appbundle|aab|ipa|ios|web|windows|linux|macos)\b")
+# `flutter build apk`, or the same passed as a list of arguments: 'build', 'apk' / "build" "windows"
+BUILD_RE = re.compile(r"flutter\s+build\s+(apk|appbundle|aab|ipa|ios|web|windows|linux|macos)\b|"
+                      r"['\"]build['\"]\s*,?\s*['\"](apk|appbundle|aab|ipa|ios|web|windows|linux|macos)['\"]")
 BUILD_PLATFORM = {"apk": "android", "appbundle": "android", "aab": "android", "ipa": "ios", "ios": "ios",
                   "web": "web", "windows": "windows", "linux": "linux", "macos": "macos"}
 
@@ -211,11 +213,17 @@ def _build_evidence(ctx: Context) -> dict[str, set[str]]:
         low = rel.lower()
         if low.startswith(".github/workflows/") or re.search(r"(^|/)(scripts?|tools)/|codemagic\.ya?ml$|(^|/)fastlane/|\.gitlab-ci\.yml$", low):
             for m in BUILD_RE.finditer(ctx.read(rel) or ""):
-                ev.setdefault(BUILD_PLATFORM[m.group(1)], set()).add(rel)
+                ev.setdefault(BUILD_PLATFORM[m.group(1) or m.group(2)], set()).add(rel)
         if re.search(r"\.(iss|nsi|wxs)$", low):
             ev.setdefault("windows", set()).add(rel)
         if re.search(r"(^|/)linux/packaging/|\.desktop$|appimagebuilder|snapcraft\.ya?ml$|flatpak", low):
             ev.setdefault("linux", set()).add(rel)
+    # A CI job that runs a release script builds what that script builds.
+    for wf in [f for f in ctx.files if f.lower().startswith(".github/workflows/") or re.search(r"codemagic\.ya?ml$|\.gitlab-ci\.yml$", f.lower())]:
+        text = ctx.read(wf) or ""
+        for plat, sources in list(ev.items()):
+            if any(src != wf and src.rsplit("/", 1)[-1] in text and src in text.replace("./", "") for src in sources):
+                sources.add(wf)
     return ev
 
 
@@ -316,7 +324,11 @@ def _scan_platform_manifests(ctx: Context) -> list[Finding]:
         for m in re.finditer(r"<intent-filter.*?</intent-filter>", t, re.S):
             acts = re.findall(r"<action\s+android:name=\"([^\"]+)\"", m.group(0))
             data = re.findall(r"android:(mimeType|scheme|host|pathPattern)=\"([^\"]+)\"", m.group(0))
-            if acts and acts != ["android.intent.action.MAIN"]:
+            if acts == ["android.intent.action.MAIN"]:
+                if "LAUNCHER" in m.group(0):
+                    out.append(Finding("integration", "intent filter MAIN/LAUNCHER", man, lineno(t, m.start()), "confirmed", mod,
+                                       "the activity that opens from the launcher icon", NAME))
+            elif acts:
                 out.append(Finding("integration", "intent filter " + ", ".join(a.rsplit(".", 1)[-1] for a in acts), man,
                                    lineno(t, m.start()), "confirmed", mod, "; ".join(f"{k} {v}" for k, v in data[:6]) or "no data filter", NAME))
         q = re.search(r"<queries>(.*?)</queries>", t, re.S)
@@ -346,8 +358,9 @@ def scan(ctx: Context) -> list[Finding]:
     out += _scan_arb(ctx)
     out += _scan_platform_manifests(ctx)
 
-    route_widgets: set[str] = set()
+    route_widgets: dict[str, list[str]] = {}
     widget_classes: list[tuple[str, str, str, int, str]] = []
+    sources: dict[str, str] = {}
     for rel in ctx.by_ext(".dart"):
         if _generated(rel):
             continue
@@ -365,11 +378,12 @@ def scan(ctx: Context) -> list[Finding]:
                                notes=f"{kind}: {unit + widget} test(s)" + (f" ({unit} unit, {widget} widget)" if unit and widget else ""),
                                scanner=NAME))
             continue
+        sources[rel] = text
         for m in WIDGET_RE.finditer(text):
             widget_classes.append((m.group(1), m.group(2), rel, lineno(text, m.start()), mod))
         for kind, path, rname, widget, ln in _routes(text):
             if widget:
-                route_widgets.add(widget)
+                route_widgets.setdefault(widget, []).append(path or f"{kind} (layout)")
             if kind == "StatefulShellBranch":
                 continue
             if path is None:
@@ -380,7 +394,7 @@ def scan(ctx: Context) -> list[Finding]:
             out.append(Finding("ui_route", path, rel, ln, "heuristic", mod, note, NAME))
         for m in NAMED_ROUTE_RE.finditer(text):
             if m.group(3):
-                route_widgets.add(m.group(3))
+                route_widgets.setdefault(m.group(3), []).append(m.group(1) or m.group(2))
             out.append(Finding("ui_route", m.group(1) or m.group(2), rel, lineno(text, m.start()), "heuristic", mod,
                                "Navigator named route" + (f" → {m.group(3)}" if m.group(3) else ""), NAME))
         for m in DRIFT_TABLE_RE.finditer(text):
@@ -417,11 +431,29 @@ def scan(ctx: Context) -> list[Finding]:
                                f"{m.group(1)} (Dart side)", NAME))
 
     has_routes = bool(route_widgets)
+    owners: dict[str, list[tuple[int, str]]] = {}       # file -> [(offset, widget class)] to find who builds a screen
+    for rel_, text_ in sources.items():
+        owners[rel_] = [(m.start(), m.group(1)) for m in WIDGET_RE.finditer(text_)]
     for cls, base_cls, rel, ln, mod in widget_classes:
         if cls.startswith("_"):
             continue    # private widgets are parts of a screen, never a screen
         if cls in route_widgets:
-            out.append(Finding("screen", cls, rel, ln, "heuristic", mod, f"{base_cls}; built by a route", NAME))
+            out.append(Finding("screen", cls, rel, ln, "heuristic", mod, f"{base_cls}; built by route " + ", ".join(sorted(set(route_widgets[cls]))[:3]), NAME))
         elif re.search(r"(Screen|Pantalla)$", cls) or (not has_routes and re.search(r"(Page|Pagina|Vista)$", cls)):
-            out.append(Finding("screen", cls, rel, ln, "heuristic", mod, f"{base_cls}; by name (no route builds it)", NAME))
+            out.append(Finding("screen", cls, rel, ln, "heuristic", mod, f"{base_cls}; by name; " + _built_by(cls, sources, owners), NAME))
     return out
+
+
+def _built_by(cls: str, sources: dict[str, str], owners: dict[str, list[tuple[int, str]]]) -> str:
+    """Which widgets create `cls` (e.g. ReaderEntry builds ReaderScreen), so the manual knows how the user gets there."""
+    makers = []
+    for rel, text in sources.items():
+        for m in re.finditer(rf"(?<![\w.]){cls}\s*\(", text):
+            before = [name for pos, name in owners.get(rel, []) if pos < m.start()]
+            maker = before[-1] if before else None
+            if maker and maker != cls:
+                makers.append(f"{maker} ({rel}:{lineno(text, m.start())})")
+            elif not maker:
+                makers.append(f"{rel}:{lineno(text, m.start())}")
+    makers = sorted(set(makers))
+    return ("built by " + ", ".join(makers[:3])) if makers else "no route or widget found that builds it"

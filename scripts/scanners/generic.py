@@ -18,7 +18,7 @@ LANG_BY_EXT = {
     ".jsx": "JavaScript (JSX)", ".ts": "TypeScript", ".tsx": "TypeScript (TSX)",
     ".java": "Java", ".kt": "Kotlin", ".cs": "C#", ".go": "Go", ".rs": "Rust", ".php": "PHP",
     ".rb": "Ruby", ".swift": "Swift", ".dart": "Dart", ".c": "C", ".h": "C/C++ header",
-    ".cpp": "C++", ".vue": "Vue", ".svelte": "Svelte", ".html": "HTML", ".css": "CSS",
+    ".cpp": "C++", ".cc": "C++", ".vue": "Vue", ".svelte": "Svelte", ".html": "HTML", ".css": "CSS",
     ".scss": "SCSS", ".sql": "SQL", ".sh": "Shell", ".ps1": "PowerShell", ".r": "R",
     ".scala": "Scala", ".lua": "Lua", ".ex": "Elixir", ".exs": "Elixir", ".vb": "VB.NET",
     ".razor": "Razor", ".cshtml": "Razor", ".blade.php": "Blade", ".frag": "GLSL", ".vert": "GLSL", ".glsl": "GLSL",
@@ -191,7 +191,7 @@ def new_info() -> dict:
         "env": defaultdict(set), "routes": [], "sensitive_code": [], "ui_routes": set(), "models": [], "ui": [], "sensitive": [],
         "docs": [], "tests": [], "ci": [], "manifests": [], "entry_points": [], "example_risks": [], "data_files": [],
         "messages": set(), "roles": set(), "perm_checks": [], "langs": Counter(), "lines": Counter(), "files": 0,
-        "migrations": set(), "jobs": [], "release": [], "generated": 0,
+        "migrations": set(), "jobs": [], "release": [], "generated": 0, "third_party_licenses": [],
     }
 
 
@@ -226,7 +226,10 @@ def collect(ctx: Context) -> dict:
         low = r.lower()
         if RELEASE_RE.search(r):
             info["release"].append(r)
-        if re.match(r"(readme|changelog|contributing|license|licence|security|code_of_conduct|agents|claude|attribution|notice|"
+        if (re.search(r"(^|/)(licen[cs]es?|third[_-]?party|vendor)/", low) or
+                ("/" in r and re.match(r"(licen[cs]e|copying|notice|ofl)\b", name, re.I) and not low.startswith("docs/"))):
+            info["third_party_licenses"].append(r)     # bundled fonts, libraries, binaries: not the project's own docs
+        elif re.match(r"(readme|changelog|contributing|license|licence|security|code_of_conduct|agents|claude|attribution|notice|"
                     r"authors|maintainers|governance|support|copying)\b", name, re.I) or low.startswith("docs/") or "/docs/" in low:
             if e in (".md", ".rst", ".txt", ".adoc", "") or name.upper().startswith("LICENSE"):
                 info["docs"].append(r)
@@ -259,7 +262,7 @@ def collect(ctx: Context) -> dict:
             for meth in sorted(set(methods)) or ["ANY"]:
                 info["routes"].append((meth, url, r, ctx.module_of(r)))
 
-        if e in CODE_EXTS or e in (".html", ".yml", ".yaml", ".prisma", ".sql") or name.endswith(".prisma"):
+        if e in CODE_EXTS or e in (".html", ".yml", ".yaml", ".prisma", ".sql", ".frag", ".vert", ".glsl", ".iss") or name.endswith(".prisma"):
             text = ctx.read(r)
             if not text:
                 continue
@@ -300,17 +303,23 @@ def collect(ctx: Context) -> dict:
                         for m in pat.finditer(text):
                             if not m.group(1).startswith("/api"):
                                 info["ui_routes"].add((m.group(1), r))
-                for msg in UI_TEXT_HINTS.findall(text):
+                for m in UI_TEXT_HINTS.finditer(text):
+                    ident = re.search(r"[A-Za-z_]\w*$", text[max(0, m.start() - 40):m.start()] + m.group(0).split("(")[0])
+                    if ident and re.fullmatch(r"[A-Z]\w+(Error|Exception)", ident.group(0)):
+                        continue    # UnsupportedError('…'), StateError('…'): an exception for the developer, not a message
                     if len(info["messages"]) < 80:
-                        info["messages"].add(security.redact(msg.strip()))
+                        info["messages"].add(security.redact(m.group(1).strip()))
                 for i, line in enumerate(text.splitlines(), 1):
                     if PERM_HINTS.search(line) and len(info["perm_checks"]) < 400:
+                        lits = re.findall(r"['\"]([\w:-]+)['\"]", line)
+                        if lits and re.search(r"\b(rol|role|roles)\b", line, re.I) and all(is_aria_role(x) for x in lits):
+                            continue
                         info["perm_checks"].append(f"{r}:{i}: {security.redact(line.strip())[:140]}")
                 for role in ROLE_HINTS.findall(text):
                     if not is_aria_role(role):
                         info["roles"].add(role)
                 if re.search(r"\bcron\b|\bschedule\.|@Scheduled|setInterval\(|celery\.task|@shared_task|node-cron|BackgroundService|"
-                             r"Workmanager\(|BGTaskScheduler|AlarmManager|WorkManager|cron\.schedule|apscheduler|Timer\.periodic\(", text):
+                             r"Workmanager\(|BGTaskScheduler|AlarmManager|WorkManager|cron\.schedule|apscheduler", text):
                     info["jobs"].append(r)
             for pat, kind in ([] if is_test or generated else MODEL_HINTS):   # SQL inside tests is fixture data, not the model
                 for m in pat.finditer(text):
