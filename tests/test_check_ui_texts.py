@@ -87,6 +87,19 @@ class UiTexts(ProjectCase):
         code, data = self.manual('Aparece "Eliminar todo\ndefinitivamente".')
         self.assertEqual(self.status(data, "Eliminar todo definitivamente"), "EXACT_MATCH")
 
+    def test_message_with_inner_straight_quotes(self):
+        """A message that has its own straight quotes is checked whole, not cut in three."""
+        code = CODE + '\nexport const aviso = (p: string) => `No hay cargos: use los de cargo ("${p}…"), marcados como "Job Cost". Pida que los creen.`;\n'
+        code, data = self.manual('Aparece "No hay cargos: use los de cargo ("CARGO · …"), marcados como "Job Cost". Pida que los creen."', code=code)
+        texts = [i["text"] for i in data["quotes"]["items"]]
+        self.assertEqual(len(texts), 1, texts)
+        self.assertEqual(data["quotes"]["items"][0]["status"], "TEMPLATE_MATCH")
+
+    def test_separate_quotes_are_not_merged(self):
+        code, data = self.manual('Pulsa "Guardar" y después "Cancelar", o "Guardar cambios".')
+        texts = sorted(i["text"] for i in data["quotes"]["items"])
+        self.assertEqual(texts, ["Cancelar", "Guardar", "Guardar cambios"])
+
     def test_i18n_arb_icu_properties(self):
         extra = {"lib/l10n/app_es.arb": json.dumps({"@@locale": "es", "bandeja": "Tienes {count, plural, =1{un mensaje} other{# mensajes}}",
                                                      "@bandeja": {"description": "x"}, "salir": "Cerrar sesión"}),

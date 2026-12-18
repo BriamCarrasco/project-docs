@@ -414,9 +414,14 @@ class CodeTexts:
 
 # --------------------------------------------------------------------------- manual side
 
-def manual_quotes(text: str):
+def manual_quotes(text: str, accept=None):
     """(line, quote) for every "quoted" text. Quotes are paired in order inside each paragraph, list item,
-    heading/blockquote or table cell, so a short quote never shifts the pairing of the next ones."""
+    heading/blockquote or table cell, so a short quote never shifts the pairing of the next ones.
+
+    A message can carry straight quotes of its own (`Use "Abrir en Outlook".`), and the manual must copy it exactly.
+    So, when `accept` is given, each opening quote first tries the longest span that ends at a later straight quote
+    of the same block, keeps an even number of inner quotes, and that `accept` recognises (exists in the code);
+    only if none does is it paired with the nearest closing quote."""
     blocks: list[tuple[int, str]] = []
     cur, start = [], 0
     for i, line in enumerate(text.splitlines(), 1):
@@ -440,6 +445,17 @@ def manual_quotes(text: str):
         while i < n:
             c = b[i]
             close = '"' if c == '"' else "”" if c == "“" else None
+            if close == '"' and accept is not None:
+                later = [k for k in range(i + 1, min(n, i + 402)) if b[k] == '"']
+                hit = None
+                for idx in range(len(later) - 1, 0, -1):     # farthest first; idx 0 is the nearest, the default pairing
+                    if idx % 2 == 0 and 1 <= len(b[i + 1:later[idx]].strip()) <= 400 and accept(b[i + 1:later[idx]]):
+                        hit = later[idx]
+                        break
+                if hit is not None:
+                    yield ln, b[i + 1:hit]
+                    i = hit + 1
+                    continue
             if close:
                 z = b.find(close, i + 1)
                 if z == -1:
@@ -692,7 +708,10 @@ def main() -> int:
             res.append({"line": ln, "text": q.strip(), "status": status, "reason": reason, "evidence": ev})
         return res
 
-    quotes = check_all(manual_quotes(no_code), False)
+    def exists_in_code(q: str) -> bool:
+        return classify(q, code)[0] in ("EXACT_MATCH", "TEMPLATE_MATCH")
+
+    quotes = check_all(manual_quotes(no_code, exists_in_code), False)
     labels = [] if args.no_bold else check_all(manual_bold_labels(fences.lines), True)
 
     # 2) CODE -> MANUAL

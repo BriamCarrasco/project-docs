@@ -16,4 +16,5 @@
 - Formato único de pendientes con responsable.
 
 ### Corregido
+- `check_ui_texts.py`: un mensaje de la app que trae sus propias comillas rectas se verifica completo, en vez de cortarse en varias citas.
 - `NameError` (`INVENTORY_NAME`) en `check_docs.py`.
