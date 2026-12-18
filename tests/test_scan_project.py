@@ -93,6 +93,13 @@ class FlutterApp(ProjectCase):
             "test/widget_test.dart": "void main() { testWidgets('a', (t) async {}); testWidgets('b', (t) async {}); }\n",
             "test/support/reader_harness.dart": ("class Harness {}\n\nvoid readerTest(String description, Future<void> Function(WidgetTester) body) {\n"
                                                  "  testWidgets(description, (tester) async => body(tester));\n}\n"),
+            "test/library/grid_test.dart": ("Book _book(int id) => Book(id: id);\n\nvoid main() {\n  test('a', () { _book(1); _book(2); });\n"
+                                            "  testWidgets('b', (t) async { _book(3); });\n  _pump('no es de este archivo');\n}\n"),
+            "test/library/pump_test.dart": ("void _pump(String d) {\n  testWidgets(d, (t) async {});\n}\n\n"
+                                            "void main() {\n  _pump('uno');\n  _pump('dos');\n}\n"),
+            "test/reader/paint_test.dart": ("int contar(bool Function(int) test) {\n  var n = 0;\n  if (test(1)) n++;\n  return n;\n}\n\n"
+                                            "void main() {\n  testWidgets('dibuja', (t) async {});\n}\n"),
+            "test_driver/perf_driver.dart": "Future<void> main() => integrationDriver();\n",
             "test/reader/reader_screen_test.dart": "void main() {\n  readerTest('a', (t) async {});\n  readerTest('b', (t) async {});\n  test('c', () {});\n}\n",
             "integration_test/perf_test.dart": "void main() { testWidgets('scroll', (t) async {}); }\n",
             "android/app/src/main/AndroidManifest.xml": (
@@ -180,6 +187,14 @@ class FlutterApp(ProjectCase):
         self.assertTrue(tests["test/widget_test.dart"].startswith("widget: 2"))
         self.assertTrue(tests["test/support/reader_harness.dart"].startswith("helper"), tests)
         self.assertEqual(tests["test/reader/reader_screen_test.dart"], "unit + widget: 3 test(s) (1 unit, 2 widget)")
+        self.assertEqual(tests["test/library/grid_test.dart"], "unit + widget: 2 test(s) (1 unit, 1 widget)")   # arrow helper, foreign _pump
+        self.assertEqual(tests["test/library/pump_test.dart"], "widget: 2 test(s)")                              # private wrapper, own file
+        self.assertEqual(tests["test/reader/paint_test.dart"], "widget: 1 test(s)")                              # test(1) is a local function
+        self.assertIn("`test_driver/perf_driver.dart` — integration test driver", self.md)
+        self.assertNotIn("perf_driver.dart`, ", self.md.split("Helpers and fixtures:")[-1].split("\n")[0] + ", ")
+        self.assertIn("12 tests: 1 integration/performance, 3 unit, 8 widget", self.md)
+        self.assertNotIn("## Permission checks", self.md)        # Android/iOS permissions are device access, not user roles
+        self.assertIn("android READ_EXTERNAL_STORAGE", {f["id"] for f in findings(self.data, "flutter", "device_permission")})
         self.assertIn("GLSL", self.data["langs"])
         self.assertIn("Inno Setup", self.data["langs"])
         self.assertTrue({"AGENTS.md", "ATTRIBUTION.md", "LICENSE"} <= set(self.data["docs"]))
@@ -339,7 +354,7 @@ class Stacks(ProjectCase):
             "__tests__/app.test.tsx": "it('a', () => {})",
         })
         code, data = run_json("scan_project.py", str(self.root))
-        perms = {f["id"] for f in findings(data, "react_native", "permission")}
+        perms = {f["id"] for f in findings(data, "react_native", "device_permission")}
         self.assertEqual(perms, {"android CAMERA", "ios NSCameraUsageDescription"})
         routes = {f["id"] for f in findings(data, "react_native", "ui_route")}
         self.assertTrue({"/", "/visita/[id]"} <= routes, routes)

@@ -36,6 +36,11 @@
   - con repositorio git, un archivo versionado que coincide con `.gitignore` se analiza igual (`git ls-files`, solo lectura);
   - el árbol marca los archivos sensibles ignorados que se listan solo por nombre;
   - en Dart, solo un archivo con `main()` es punto de entrada.
+- Cuarta prueba con la app Flutter:
+  - las funciones auxiliares de flecha (`Book _book(...) => …;`) ya no se toman por envoltorios de pruebas; un envoltorio debe pasar su propio parámetro como descripción, y si es privado (`_x`) solo cuenta en su archivo;
+  - solo cuenta como prueba un `test`/`testWidgets` con descripción de texto (`test(pixel)` es una función local);
+  - el título de la sección de pruebas muestra el total por tipo, y los drivers de `test_driver/` salen como drivers, no como ayudantes;
+  - los permisos de Android e iOS pasan a la categoría `device_permission` (guía de privacidad) y ya no aparecen en «Permission checks», la base de la matriz de roles.
 - Se detectan `--dart-define` (`bool/int/String.fromEnvironment`), archivos de publicación (scripts de release, `.iss`, `.desktop`, fastlane…), más manifiestos y documentos como `AGENTS.md` y `ATTRIBUTION.md`.
 - Python 3.10: sin `tomllib`, los escáneres de Rust y Python leen `Cargo.toml` y `pyproject.toml` con un lector propio (listas, tablas en línea y secciones con punto), compartido en `scanners/base.py`.
 - `check_ui_texts.py`: un mensaje de la app que trae sus propias comillas rectas se verifica completo, en vez de cortarse en varias citas.

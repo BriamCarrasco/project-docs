@@ -290,12 +290,27 @@ def render(root: Path, info: dict, findings: list[Finding], evidence: list[Findi
         w("")
     import re
     test_rx = re.compile(r"\.(test|spec)\.\w+$|_test\.(py|go|dart)$|(^|/)test_[^/]*\.py$|(Tests?|Spec|IT)\.(cs|java|kt)$|(^|/)tests/.*\.rs$|\.rs$")
-    test_files = [t for t in info["tests"] if test_rx.search(t)]
-    helpers = [t for t in info["tests"] if t not in test_files]
-    w(f"## Tests ({len(test_files)} test files, {len(helpers)} helpers) — the test plan lists every test file")
+    notes = info.get("test_notes", {})
+    drivers = [t for t in info["tests"] if notes.get(t, "").startswith("driver")]
+    test_files = [t for t in info["tests"] if test_rx.search(t) and t not in drivers]
+    helpers = [t for t in info["tests"] if t not in test_files and t not in drivers]
+    by_kind: dict[str, int] = {}
+    for t in test_files:
+        m = re.match(r"([\w/ +]+): (\d+) test", notes.get(t, ""))
+        if m:
+            parts = re.search(r"\((\d+) unit, (\d+) widget\)", notes[t])
+            if parts:
+                by_kind["unit"] = by_kind.get("unit", 0) + int(parts.group(1))
+                by_kind["widget"] = by_kind.get("widget", 0) + int(parts.group(2))
+            else:
+                by_kind[m.group(1)] = by_kind.get(m.group(1), 0) + int(m.group(2))
+    totals = (f"; {sum(by_kind.values())} tests: " + ", ".join(f"{n} {k}" for k, n in sorted(by_kind.items()))) if by_kind else ""
+    w(f"## Tests ({len(test_files)} test files{totals}; {len(helpers)} helpers) — the test plan lists every test file")
     for t in test_files:
         note = info.get("test_notes", {}).get(t)
         w(f"- `{t}`" + (f" — {note}" if note else ""))
+    for d in drivers:
+        w(f"- `{d}` — integration test driver (`flutter drive --driver`), runs the tests in integration_test/")
     if helpers:
         w("Helpers and fixtures: " + ", ".join(f"`{h}`" for h in helpers[:20]) + (" …" if len(helpers) > 20 else ""))
     w("")

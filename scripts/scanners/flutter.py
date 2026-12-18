@@ -35,8 +35,9 @@ DRIFT_TABLE_RE = re.compile(r"class\s+(\w+)\s+extends\s+Table\b")
 DRIFT_COL_RE = re.compile(r"(\w+Column)\s+get\s+(\w+)\s*=>\s*([^;]*);", re.S)
 DRIFT_DB_RE = re.compile(r"@DriftDatabase\(([^)]*)\)", re.S)
 SCHEMA_VERSION_RE = re.compile(r"schemaVersion\s*=>\s*(\d+)|int\s+get\s+schemaVersion\s*=>\s*(\d+)")
-UNIT_TEST_RE = re.compile(r"(?<![\w.])test\(")
-WIDGET_TEST_RE = re.compile(r"\btestWidgets\(")
+# A test is declared with a description written as text: test('…'), testWidgets("…"). `test(pixel)` is a local function.
+UNIT_TEST_RE = re.compile(r"(?<![\w.])test\(\s*r?['\"]")
+WIDGET_TEST_RE = re.compile(r"(?<![\w.])testWidgets\(\s*r?['\"]")
 PROVIDER_RE = re.compile(r"final\s+(\w+)\s*=\s*(\w*Provider(?:\.\w+)*)\s*[<(]|"
                          r"@[Rr]iverpod(?:\([^)]*\))?\s+(?:class\s+(\w+)|[\w<>?, ]+?\s+(\w+)\s*\()")
 FFI_RE = re.compile(r"DynamicLibrary\.(open|process|executable)\(\s*([^)]*)\)|@Native<")
@@ -348,7 +349,7 @@ def _scan_platform_manifests(ctx: Context) -> list[Finding]:
         t = ctx.read(man)
         mod = ctx.module_of(man)
         for m in re.finditer(r"<uses-permission(?:-sdk-\d+)?\s+android:name=\"([^\"]+)\"", t):
-            out.append(Finding("permission", f"android {m.group(1).rsplit('.', 1)[-1]}", man, lineno(t, m.start()), "confirmed",
+            out.append(Finding("device_permission", f"android {m.group(1).rsplit('.', 1)[-1]}", man, lineno(t, m.start()), "confirmed",
                                mod, m.group(1), NAME))
         for m in re.finditer(r"<intent-filter.*?</intent-filter>", t, re.S):
             acts = re.findall(r"<action\s+android:name=\"([^\"]+)\"", m.group(0))
@@ -367,7 +368,7 @@ def _scan_platform_manifests(ctx: Context) -> list[Finding]:
     for plist in ctx.by_name("Info.plist"):
         t = ctx.read(plist)
         for m in re.finditer(r"<key>(NS\w+UsageDescription)</key>", t):
-            out.append(Finding("permission", f"ios {m.group(1)}", plist, lineno(t, m.start()), "confirmed", ctx.module_of(plist),
+            out.append(Finding("device_permission", f"ios {m.group(1)}", plist, lineno(t, m.start()), "confirmed", ctx.module_of(plist),
                                "usage description shown to the user", NAME))
     for rel in ctx.by_ext(".kt", ".java", ".swift", ".cc", ".cpp"):
         if not re.match(r"(.*/)?(android|ios|macos|windows|linux)/", rel):
@@ -490,45 +491,50 @@ def _built_by(cls: str, sources: dict[str, str], owners: dict[str, list[tuple[in
 
 
 def _top_level_functions(text: str):
-    """(name, body) of each top-level function: a line at column 0 like `void readerTest(...) {` up to the closing `}`."""
-    for m in re.finditer(r"^(?:[A-Za-z_][\w<>?, ]*\s+)?([a-z_]\w*)\s*(?:<[^>]*>)?\s*\(", text, re.M):
-        if m.group(1) in ("main", "if", "for", "while", "switch", "return"):
+    """(name, parameters, body) of each top-level function declared at column 0: `void f(...) { … }` or `T f(...) => …;`.
+    The body ends at its own closing brace, or at the `;` of an arrow function, never at the next declaration."""
+    for m in re.finditer(r"^(?:[A-Za-z_][\w<>?, ]*\s+)?([a-zA-Z_]\w*)\s*(?:<[^>]*>)?\s*\(", text, re.M):
+        if m.group(1) in ("main", "if", "for", "while", "switch", "return", "class", "import", "export", "part"):
             continue
-        brace = text.find("{", m.end())
-        semi = text.find(";", m.end())
-        if brace == -1 or (semi != -1 and semi < brace and "=>" not in text[m.end():semi]):
-            continue
-        end = text.find("\n}", brace)
-        yield m.group(1), text[brace: end if end != -1 else len(text)]
+        close = _call_end(text, m.end() - 1)
+        rest = text[close + 1:]
+        lead = re.match(r"\s*(?:async\*?|sync\*)?\s*", rest)
+        k = close + 1 + lead.end()
+        if text.startswith("=>", k):
+            end = text.find(";", k)
+            body = text[k: end if end != -1 else len(text)]
+        elif text.startswith("{", k):
+            body = text[k: _call_end(text, k) + 1]
+        else:
+            continue                        # a call or a declaration without body, not a function definition
+        yield m.group(1), text[m.end(): close], body
 
 
-def _test_wrappers(ctx: Context) -> dict[str, tuple[str, str]]:
-    """Helpers in test code that declare a test themselves, e.g. `void readerTest(desc, body) { testWidgets(desc, …) }`:
-    name -> (kind, file). Each call to one of them is a test of that kind."""
+def _test_wrappers(ctx: Context) -> dict[tuple[str, str], str]:
+    """Helpers in test code that declare a test themselves, e.g. `void readerTest(String description, …) {
+    testWidgets(description, …) }`: they must pass one of their own parameters as the test description.
+    Key (name, file); private names (`_x`) only count in their own file, as in Dart."""
     found = {}
     for rel in ctx.by_ext(".dart"):
         if not is_test_path(rel) or _generated(rel):
             continue
-        for name, body in _top_level_functions(ctx.read(rel) or ""):
-            if WIDGET_TEST_RE.search(body):
-                found[name] = ("widget", rel)
-            elif UNIT_TEST_RE.search(body):
-                found[name] = ("unit", rel)
+        for name, params, body in _top_level_functions(ctx.read(rel) or ""):
+            pnames = set(re.findall(r"(\w+)\s*(?=[,)=}\]]|$)", params))
+            for m in re.finditer(r"(?<![\w.])(testWidgets|test)\(\s*(\w+)\s*[,)]", body):
+                if m.group(2) in pnames:
+                    found[(name, rel)] = "widget" if m.group(1) == "testWidgets" else "unit"
+                    break
     return found
 
 
-def _count_tests(rel: str, text: str, wrappers: dict[str, tuple[str, str]]) -> tuple[int, int]:
+def _count_tests(rel: str, text: str, wrappers: dict[tuple[str, str], str]) -> tuple[int, int]:
     unit, widget = len(UNIT_TEST_RE.findall(text)), len(WIDGET_TEST_RE.findall(text))
-    for name, (kind, where) in wrappers.items():
-        calls = len(re.findall(rf"(?<![\w.]){name}\s*\(", text))
-        if where == rel:
-            calls -= 1                     # the definition itself
-            if kind == "widget":
-                widget -= 1                # the testWidgets() inside the wrapper is not a test of its own
-            else:
-                unit -= 1
+    for (name, where), kind in wrappers.items():
+        if name.startswith("_") and where != rel:
+            continue                       # private to the file that defines it
+        calls = len(re.findall(rf"(?<![\w.]){re.escape(name)}\(\s*r?['\"]", text))   # calls with a text description
         if kind == "widget":
             widget += max(calls, 0)
         else:
             unit += max(calls, 0)
-    return max(unit, 0), max(widget, 0)
+    return unit, widget

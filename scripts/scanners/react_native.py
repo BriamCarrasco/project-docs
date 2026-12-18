@@ -56,10 +56,10 @@ def scan(ctx: Context) -> list[Finding]:
         if android.get("package"):
             out.append(Finding("platform", "android", cfg, status="confirmed", module=mod, notes=f"package {android['package']}", scanner=NAME))
         for perm in android.get("permissions") or []:
-            out.append(Finding("permission", f"android {perm}", cfg, status="confirmed", module=mod, notes="declared in app.json", scanner=NAME))
+            out.append(Finding("device_permission", f"android {perm}", cfg, status="confirmed", module=mod, notes="declared in app.json", scanner=NAME))
         for key in (ios.get("infoPlist") or {}):
             if key.endswith("UsageDescription"):
-                out.append(Finding("permission", f"ios {key}", cfg, status="confirmed", module=mod, notes="declared in app.json", scanner=NAME))
+                out.append(Finding("device_permission", f"ios {key}", cfg, status="confirmed", module=mod, notes="declared in app.json", scanner=NAME))
         for plugin in expo.get("plugins") or []:
             name = plugin[0] if isinstance(plugin, list) else plugin
             out.append(Finding("other", f"expo plugin {name}", cfg, status="confirmed", module=mod, scanner=NAME))
@@ -69,11 +69,11 @@ def scan(ctx: Context) -> list[Finding]:
     for man in [f for f in ctx.files if f.endswith("AndroidManifest.xml")]:
         text = ctx.read(man)
         for m in ANDROID_PERM_RE.finditer(text):
-            out.append(Finding("permission", f"android {m.group(1)}", man, lineno(text, m.start()), "confirmed", ctx.module_of(man), "AndroidManifest.xml", NAME))
+            out.append(Finding("device_permission", f"android {m.group(1)}", man, lineno(text, m.start()), "confirmed", ctx.module_of(man), "AndroidManifest.xml", NAME))
     for plist in [f for f in ctx.files if f.endswith("Info.plist")]:
         text = ctx.read(plist)
         for m in IOS_USAGE_RE.finditer(text):
-            out.append(Finding("permission", f"ios {m.group(1)}", plist, lineno(text, m.start()), "confirmed", ctx.module_of(plist), "Info.plist", NAME))
+            out.append(Finding("device_permission", f"ios {m.group(1)}", plist, lineno(text, m.start()), "confirmed", ctx.module_of(plist), "Info.plist", NAME))
     app_dirs = {f.split("/app/")[0] + "/app/" if "/app/" in f else "app/" for f in ctx.files if re.search(r"(^|/)app/_layout\.(t|j)sx?$", f)}
     for rel in ctx.by_ext(".tsx", ".jsx", ".ts", ".js"):
         mod = ctx.module_of(rel)

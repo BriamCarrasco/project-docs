@@ -19,6 +19,7 @@
 | Necesitas | Búscalo en |
 |---|---|
 | Datos personales | modelo de datos (§ Datos personales de `data-dictionary.md`), esquemas de validación de formularios, columnas como `nombre`, `rut`, `correo`, `telefono`, `direccion`, `ip`, `ubicacion`, `foto` |
+| Acceso al dispositivo (app móvil o de escritorio) | `scan_project.py`, categoría `device_permission`: permisos del `AndroidManifest.xml` y textos `NS…UsageDescription` de iOS. Cada uno se explica: qué pide, para qué y qué pasa si el usuario lo niega. No van en la matriz de roles |
 | Datos en logs | configuración del logger, lo que se escribe en la bitácora (usuario, IP, acción) |
 | Finalidad | la pantalla o el servicio que usa cada dato; la finalidad declarada se pregunta |
 | Retención | tareas programadas que borran o anonimizan, `DELETE ... WHERE fecha <`, TTL de índices, rotación de logs |
