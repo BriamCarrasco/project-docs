@@ -68,12 +68,16 @@ Reglas:
 - Las condiciones se copian exactas (`check (fecha_fin >= fecha_inicio)`), no se resumen.
 - Columnas cifradas o sensibles se describen ("contraseña cifrada con pgcrypto, ver §5") sin incluir claves ni ejemplos reales.
 - Si un nombre histórico difiere del actual (renombres en migraciones), documenta ambos: es una fuente típica de confusión.
+- **Las cascadas se siguen hasta el final.** Por cada borrado que hace la aplicación, el ciclo de vida (§1.3) dice todo lo que se borra en cadena (`on delete cascade`, borrados explícitos en el código). Ese hecho lo repiten el manual y el plan de respaldos, y tiene que decir lo mismo en los tres.
+- **Una cardinalidad sigue a la columna.** Una clave foránea que admite nulo es "cero o uno" (`|o--o{`), no "exactamente uno".
+- **La ubicación de la base:** si la decide una biblioteca que no está en el repositorio, no deduzcas la ruta. Escríbela como *No verificable*, con quién puede confirmarla, y usa el mismo texto en todos los documentos que la mencionan.
 
 ## Verificación
 
 - **Cobertura:** cada tabla, vista, enum y función del inventario técnico (`scan_project.py` § Data models / tables) y de las migraciones aparece en el documento. Informa en el resumen: "N tablas de N migraciones, todas documentadas".
 - Cada estado de §1.3 existe en el enum o en la columna, y cada transición tiene su código.
 - Cada mensaje de §2 existe en una migración o en el código.
+- Cada afirmación sobre las pruebas de migraciones (desde qué versión, qué pasos) coincide con el valor mínimo y el máximo reales del archivo de pruebas.
 - Corre `check_docs.py`.
 
 ## Qué preguntarle al desarrollador

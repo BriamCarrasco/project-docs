@@ -37,6 +37,29 @@ class Pending(ProjectCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("pendiente de confirmar", r.stdout)
 
+    def test_todo_without_owner_has_its_own_code(self):
+        self.files({"docs/guia.md": "# Guía\n\n## Uso\n\nTODO: el horario de soporte.\n\n"
+                                    "TODO: la URL de producción — responde: TI\n"})
+        code, data = run_json("check_docs.py", str(self.root))
+        self.assertEqual(code, 0, data["errors"])
+        codes = [w["code"] for w in data["warnings"]]
+        self.assertEqual(codes.count("todo-no-owner"), 1, data["warnings"])
+        self.assertEqual(codes.count("todo"), 1, data["warnings"])
+
+    def test_inferred_claims_and_assumption_sections_warn(self):
+        self.files({"docs/guia.md": "# Guía\n\n## Uso\n\nLa base vive en la carpeta de datos (*Inferido*).\n\n"
+                                    "Lo hemos inferido del código, en minúscula no cuenta.\n\n"
+                                    "Niveles: Verificado, Observado, Confirmado, Inferido o No verificable.\n\n"
+                                    "## 10. Supuestos sin confirmar\n\nTexto.\n",
+                    "docs/01-requisitos/SRS.md": "# SRS\n\n### 2.6. Supuestos y dependencias\n\nTexto.\n"})
+        code, data = run_json("check_docs.py", str(self.root))
+        self.assertEqual(code, 0, data["errors"])
+        inferred = [w for w in data["warnings"] if w["code"] == "inferred"]
+        sections = [w for w in data["warnings"] if w["code"] == "assumptions-section"]
+        self.assertEqual([w["line"] for w in inferred], [5], inferred)
+        self.assertEqual(len(sections), 1, sections)
+        self.assertIn("guia.md", sections[0]["file"])
+
     def test_pending_inside_inventory_is_not_warned(self):
         self.files({"docs/10-usuario/MANUAL.md": MANUAL, "src/a.ts": "x\n",
                     "docs/10-usuario/.inventario-manual.md": inventory(

@@ -79,12 +79,30 @@ La regla es la misma en todos los documentos:
 
 Un `TODO` sin responsable no sirve: nadie sabe a quién pedírselo.
 
+## Cuando no se puede preguntar
+
+A veces no hay a quién preguntar: el usuario pide explícitamente que no le hagas preguntas (una prueba, una primera versión rápida), o la ejecución no es interactiva. Las reglas de evidencia no cambian: lo *Inferido* sigue sin publicarse. Lo que cambia es qué haces con cada duda.
+
+Clasifica cada duda **antes** de escribirla. No la juntes en una sección "Supuestos sin confirmar" al final del documento: ahí el lector no la ve cuando lee el punto afectado, y suelen terminar mezclados hechos, recomendaciones y dudas reales.
+
+| La duda es… | Qué haces | Cómo queda |
+|---|---|---|
+| Algo que el código, la configuración o las pruebas responden | Búscalo y compruébalo. No es una duda. | Hecho *Observado*, con su fuente. |
+| Algo que parece un bug (el código hace lo contrario de lo que dicen su texto, sus reglas o sus pruebas) | Documenta lo que hace hoy y repórtalo. | *En revisión* en el documento; bug en el resumen final. |
+| Una recomendación ("conviene fijar la versión", "lo ideal es custodiar la clave en…") | Escríbela como propuesta, no como hecho. | *Propuesto*, en la sección de riesgos, mejoras o recomendaciones. |
+| Un dato que solo sabe una persona (custodia de una clave, URL de producción, intención de un diseño) | Escribe lo que se sabe y marca lo que falta **en el lugar donde aplica**, con la respuesta que sugiere el código. | `TODO: confirmar <qué> (el código sugiere <respuesta>, <archivo>) — responde: <rol>` o, en el manual, `> ⚠️ Pendiente de confirmar: <qué> (responde: <rol>)` |
+
+Si el usuario dijo "responde tú con lo que recomiendes", la respuesta recomendada va dentro del `TODO` ("el código sugiere…"), no como hecho. Así el documento sigue diciendo la verdad, y quien lo revise sabe exactamente qué confirmar. En el resumen final, lista estas preguntas como "preguntas que habría hecho", con el documento y la línea de cada una.
+
+`check_docs.py` avisa cuando un documento publica algo *Inferido*, tiene una sección de supuestos o deja un pendiente sin `responde:`.
+
 ## Verificación
 
 - Cada afirmación sobre resultados ("pasa", "se restauró", "responde en", "está disponible") tiene evidencia *Verificado* con su registro, o se reescribe con el nivel que sí tiene.
 - Ningún requisito de §3 a §7 del SRS describe algo *Planificado* o *Propuesto*.
-- No quedan afirmaciones *Inferido* en el documento entregado.
+- No quedan afirmaciones *Inferido* en el documento entregado, ni una sección de "supuestos" que las reúna.
 - Cada *No verificable* y cada `TODO` dice quién debe responder.
+- Ningún pendiente es algo que el código responde, ni una recomendación disfrazada de pregunta.
 - Lo *Propuesto* está en una sección de recomendaciones, riesgos o mejoras, no en la descripción del sistema.
 
 ## Qué preguntarle al desarrollador

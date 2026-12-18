@@ -9,6 +9,10 @@
 - Niveles de evidencia (`references/evidence.md`) y perfiles de proyecto (`references/project-profiles.md`).
 - Guías de seguridad, privacidad, publicación, integraciones, solución de problemas y CONTRIBUTING.
 - Suite de pruebas `tests/` y CI.
+- Revisión de afirmaciones contra el código (`references/claim-review.md`), obligatoria antes de entregar en CREATE y parte de UPDATE y AUDIT. Prioriza las afirmaciones absolutas, los conteos, las negativas, las acciones destructivas y las que tienen varios puntos de entrada. Si hay subagentes, la hace un revisor que no redactó el documento.
+- Modo sin preguntas (`evidence.md` § Cuando no se puede preguntar): cada duda se comprueba en el código, se marca *En revisión* (posible bug), *Propuesto* (recomendación) o `TODO` con la respuesta sugerida y quién debe responder. Ya no se juntan en una sección de supuestos.
+- Hechos compartidos en proyectos grandes (`large-projects.md`): los hechos que repiten varios documentos se fijan antes de repartir, los redactores devuelven las contradicciones, y al corregir un hecho se busca en todos los documentos.
+- `check_docs.py` avisa cuando se publica algo *Inferido*, cuando hay una sección de supuestos sin confirmar y cuando un `TODO` o pendiente no dice quién responde.
 
 ### Cambiado
 - `check_docs.py`: valida las fuentes y anclas de los inventarios, estados `[-]`/`[?]`, el total declarado, anclas por visor (GitHub, Docsify, MkDocs), comandos por carpeta y `--json`. Ruta inexistente en `--files` → salida 2; sin documentos → salida 1; los pares de idioma solo se exigen con `--bilingual`.

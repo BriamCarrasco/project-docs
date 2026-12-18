@@ -26,7 +26,7 @@
 
 **Entradas:** la ruta del proyecto y el pedido.
 
-**Pasos:** los de `SKILL.md` § 3: inventario con `scan_project.py`, lectura del proyecto, perfil y pregunta de alcance, escritura por guía, preguntas al desarrollador, verificación con los scripts y línea base del manifiesto (`maintenance.md`).
+**Pasos:** los de `SKILL.md` § 3: inventario con `scan_project.py`, lectura del proyecto, perfil y pregunta de alcance, escritura por guía, preguntas al desarrollador (o, si el usuario no quiere preguntas, `evidence.md` § Cuando no se puede preguntar), verificación con los scripts, revisión de afirmaciones contra el código (`claim-review.md`) y línea base del manifiesto (`maintenance.md`).
 
 **Salida:** los documentos, los inventarios de cobertura que pidan sus guías, `docs/.manifiesto-docs.json` y el resumen final.
 
@@ -48,7 +48,7 @@
 4. **Editar solo lo afectado,** con el estilo del documento. Un diff de código no prueba que el documento esté mal: si la sección sigue siendo cierta, no se toca, y se dice.
 5. **Actualizar los inventarios** (`.inventario-manual.md`, `.inventario-permisos.md`): elementos nuevos, retirados (`[-]` con motivo) y fuentes renombradas.
 6. **Agregar la entrada del CHANGELOG,** si el proyecto lo lleva y el cambio es visible para alguien.
-7. **Verificar** con `check_docs.py --files <documentos tocados>` y, si se tocó el manual, `check_ui_texts.py --strict`.
+7. **Verificar** con `check_docs.py --files <documentos tocados>` y, si se tocó el manual, `check_ui_texts.py --strict`. Contrasta con el código cada afirmación nueva o cambiada (`claim-review.md`). Si cambiaste un hecho que otros documentos repiten (una ruta, una versión, un límite), búscalo en todos y corrígelo donde aparezca.
 8. **Marcar como verificado** cada documento revisado: `python scripts/check_drift.py "<proyecto>" --mark-verified <id> … --level Observado`. Marca también los que revisaste y no necesitaban cambios.
 
 **Salida:** los documentos editados, el manifiesto con la nueva línea base y un resumen por documento: qué cambió, qué se revisó sin cambios y qué sigue `desactualizable` y por qué.
@@ -66,7 +66,8 @@
 1. Corre los verificadores en modo lectura (ver VALIDATE) y `scan_project.py` hacia una carpeta temporal.
 2. Identifica el perfil del proyecto (`project-profiles.md`) y compara los documentos que existen con los que el perfil recomienda.
 3. Por cada documento existente, compara sus secciones con la estructura de su guía y revisa su sección "Verificación": conteos, evidencia, pendientes.
-4. Muestrea afirmaciones contra el código: 3–5 por documento (un comando, un permiso, un mensaje, un campo obligatorio, una ruta).
+4. Haz la revisión de afirmaciones de `claim-review.md`: al menos 10 por documento (15 en el manual), priorizando las absolutas, los conteos, las negativas, las acciones destructivas y los hechos que repiten varios documentos. Si puedes lanzar subagentes, un revisor por documento grande, todos en un mismo turno. No te fíes de que los scripts den 0 errores: no ven afirmaciones falsas.
+5. Revisa las secciones de supuestos y los pendientes según `evidence.md` § Cuando no se puede preguntar.
 
 **Salida:** un informe en el chat (o en una carpeta temporal, si es largo), **no en el repositorio**:
 

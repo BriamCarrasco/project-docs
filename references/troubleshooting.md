@@ -62,7 +62,7 @@ primero diagnósticos de solo lectura.>
 - **Nada destructivo sin advertencia previa:** reiniciar, borrar caché, modificar datos o restaurar llevan `> **Importante:**` antes del paso, con lo que se pierde y cómo volver atrás.
 - **Nada contra producción sin autorización.** Los comandos que tocan producción dicen quién debe autorizarlos.
 - **No se copian** los procedimientos del manual de operación ni la referencia de errores del manual de usuario: se enlazan desde el síntoma.
-- **Cada causa sale del código o de un incidente real** que contó el desarrollador. Las causas inferidas se marcan como tales (ver [evidence.md](evidence.md)).
+- **Cada causa sale del código o de un incidente real** que contó el desarrollador. Una causa deducida pero no comprobada se pregunta. Si nadie la confirma, queda como *No verificable*, con quién puede confirmarla (ver [evidence.md](evidence.md)).
 
 ## Verificación
 

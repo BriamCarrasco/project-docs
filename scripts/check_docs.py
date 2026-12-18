@@ -19,7 +19,10 @@ ERRORS (exit code 1)
   - coverage inventories (docs/**/.inventario-*.md), item by item — see "Inventories" below
 WARNINGS
   - an anchor that works in another viewer but not in the one the project uses
-  - TODO, "Pendiente de confirmar" and pending screenshots ([CAPTURA: …])
+  - TODO, "Pendiente de confirmar" and pending screenshots ([CAPTURA: …]); a TODO or pending note without
+    "responde: <rol>" gets its own code (todo-no-owner, pending-no-owner)
+  - published *Inferido* claims and sections that collect unconfirmed assumptions ("Supuestos sin confirmar");
+    the SRS section "Supuestos y dependencias" is not flagged
   - documents loose in docs/ when the project uses numbered folders (docs/NN-tema/)
   - empty sections; `path/file.ext` references to source files that do not exist
   - a script that exists only in another folder's package.json than the one the command runs in
@@ -66,6 +69,13 @@ ROOT_DOC_RE = re.compile(r"(readme|changelog|contributing|security|code_of_condu
 TODO_RE = re.compile(r"\bTODO\b|\bPENDIENTE:")  # case-sensitive: "todo"/"Pendiente" are normal Spanish words
 SHOT_RE = re.compile(r"\[(CAPTURA|SCREENSHOT)\s*:", re.I)
 PENDING_RE = re.compile(r"Pendiente de confirmar|To be confirmed", re.I)
+OWNER_RE = re.compile(r"\b(responde|responsable|owner|answers?)\s*:", re.I)
+# The evidence level, capitalised as the skill writes it; lowercase "inferido" is ordinary Spanish.
+INFERRED_RE = re.compile(r"\bInferid[oa]s?\b|\bInferred\b")
+LEVELS_RE = re.compile(r"\b(Verificad[oa]|Observad[oa]|Confirmad[oa]|Inferid[oa]|Propuest[oa]|No verificable|"
+                       r"Verified|Observed|Confirmed|Inferred|Proposed|Not verifiable)\b")
+# A section that collects unconfirmed assumptions. The SRS section "Supuestos y dependencias" is legitimate.
+ASSUMPTIONS_HEADING_RE = re.compile(r"^(?:[\d.]+\s*)?(?:supuestos|assumptions)\b(?!\s+(?:y|and)\s+dependencias|\s+and\s+dependencies)", re.I)
 LINK_RE = re.compile(r"!?\[(?:[^\]\[]|\[[^\]]*\])*\]\(\s*<?([^)\s>]*)>?(?:\s+\"[^\"]*\")?\s*\)")
 REF_DEF_RE = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*<?(\S+?)>?(?:\s|$)")
 HTML_LINK_RE = re.compile(r"<(?:a|img)\b[^>]*?\b(?:href|src)=\"([^\"]+)\"", re.I)
@@ -628,15 +638,24 @@ def check_file(root: Path, f: Path, rel: str, text: str, ctx: dict, rep: Report)
                 first = path_s.split("/")[0]
                 if (root / first).is_dir() and paths.safe_join(root, path_s) is not None and not (root / path_s).exists():
                     rep.warn("source-ref-missing", rel, ln, f"`{span}` does not exist in the repository")
+        no_owner = "" if OWNER_RE.search(line) else " (no owner: add 'responde: <rol>')"
         if TODO_RE.search(line):
-            rep.warn("todo", rel, ln, f"TODO — {line.strip()[:100]}")
+            rep.warn("todo" if not no_owner else "todo-no-owner", rel, ln, f"TODO{no_owner} — {line.strip()[:100]}")
         if PENDING_RE.search(line) and not is_inventory:
-            rep.warn("pending", rel, ln, f"pendiente de confirmar — {line.strip()[:100]}")
+            rep.warn("pending" if not no_owner else "pending-no-owner", rel, ln,
+                     f"pendiente de confirmar{no_owner} — {line.strip()[:100]}")
+        if (not is_inventory and not history_doc and INFERRED_RE.search(line)
+                and len(set(LEVELS_RE.findall(line))) < 3):   # a line naming several levels explains the convention
+            rep.warn("inferred", rel, ln, "published 'Inferido' claim — confirm it, or rewrite it as No verificable / "
+                     f"TODO with an owner (evidence.md) — {line.strip()[:100]}")
         if SHOT_RE.search(line):
             rep.warn("pending-screenshot", rel, ln, f"pending screenshot — {line.strip()[:100]}")
         m = md.HEADING_RE.match(line)
         if m:
             level = len(m.group(1))
+            if not is_inventory and not history_doc and ASSUMPTIONS_HEADING_RE.match(m.group(2).strip().strip("*_ ")):
+                rep.warn("assumptions-section", rel, ln, f"section of unconfirmed assumptions '{m.group(2).strip()}' — "
+                         "move each point where it applies, classified as in evidence.md § Cuando no se puede preguntar")
             if prev_heading and level <= prev_heading[1]:
                 rep.warn("empty-section", rel, prev_heading[0], f"empty section '{prev_heading[2]}'")
             prev_heading = (ln, level, m.group(2))

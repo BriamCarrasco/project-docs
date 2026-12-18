@@ -65,7 +65,7 @@ Si el pedido es ambiguo ("mira la documentación"), pregunta qué modo quiere y 
 | README / CHANGELOG / portada de docs | `README.md`, `CHANGELOG.md` (raíz), `docs/README.md` | `references/readme.md`, `references/decisions-changelog.md` |
 | comentarios / docstrings / JSDoc | en los archivos fuente | `references/code-comments.md` |
 
-Guías transversales, que se leen siempre que se escribe: `references/style.md` (convenciones, carpetas, anclas) y `references/evidence.md` (niveles de evidencia y pendientes). Para proyectos grandes, `references/large-projects.md`; para mantener la documentación al día, `references/maintenance.md`.
+Guías transversales, que se leen siempre que se escribe: `references/style.md` (convenciones, carpetas, anclas) y `references/evidence.md` (niveles de evidencia y pendientes). Antes de entregar o al auditar, `references/claim-review.md` (revisión de afirmaciones contra el código). Para proyectos grandes, `references/large-projects.md`; para mantener la documentación al día, `references/maintenance.md`.
 
 **"Documenta el proyecto"** sin más detalle: identifica el perfil del proyecto con `project-profiles.md` (local-first, web empresarial, backend/API, librería/CLI o proyecto pequeño) y propón su conjunto de documentos. Quedan fuera, salvo que se pidan: comentarios en el código (tocan archivos fuente), informe de pruebas (requiere ejecutar pruebas) y ADR retroactivos. **Confirma el alcance antes de empezar** con una pregunta: el perfil y la señal en que te basas, la lista de documentos, tu recomendación y la opción de elegir una parte. Lo que no aplica se omite y se dice en el resumen final.
 
@@ -105,6 +105,7 @@ Lo que el código no responde **se pregunta**. Un `TODO` obliga a alguien a volv
   - documentos técnicos: `TODO: <qué falta> — responde: <rol>`
   - manual de usuario: `> ⚠️ Pendiente de confirmar: <qué falta> (responde: <rol>)`
 - Si no puedes preguntar (subagente o ejecución no interactiva), no marques: devuelve las preguntas a quien te encargó el trabajo.
+- **Si el usuario pide que no le hagas preguntas** (una prueba, una primera versión rápida), no inventes las respuestas ni las juntes en una sección de "supuestos". Clasifica cada duda según `evidence.md` § Cuando no se puede preguntar: lo que responde el código se comprueba, un posible bug queda *En revisión*, una recomendación va como *Propuesto*, y solo lo que sabe una persona queda como `TODO` con la respuesta que sugiere el código y quién debe responder. Avísale a los redactores al encargarles el trabajo.
 
 ### 3.6. Idioma
 
@@ -121,7 +122,9 @@ python scripts/check_ui_texts.py "<ruta del proyecto>" --strict     # si hiciste
 
 `check_ui_texts.py` cruza los textos del manual (citas entre comillas y etiquetas en **negrita**) con los del código y las traducciones, y da a cada uno un estado: `EXACT_MATCH`, `TEMPLATE_MATCH`, `PARTIAL_MATCH`, `NOT_FOUND` o `NOT_VERIFIABLE`. Con `--strict`, la meta es salida 0: cada `PARTIAL_MATCH` es un texto parafraseado o inventado que hay que corregir, o un caso revisado que se registra con su motivo en `.triaje-textos-ui.md` (`user-manual.md` § Verificación).
 
-Revisa además a mano una muestra de afirmaciones contra el código (3–5 mensajes de error, campos obligatorios, permisos por rol, comandos), la coherencia de nombres entre documentos y los índices del visor (`_sidebar.md`, `mkdocs.yml`, `docs/README.md`). Si tocaste código, el diff solo puede tener comentarios.
+**Los scripts no detectan afirmaciones falsas.** Un documento con 0 errores puede decir "solo", "nunca" o "cinco" donde el código dice otra cosa. Por eso, antes de entregar, haz la **revisión de afirmaciones** de `references/claim-review.md`: al menos 10 afirmaciones por documento (15 en el manual) contrastadas con el código, priorizando las absolutas, los conteos, las negativas, las acciones destructivas y las que tienen varios puntos de entrada. Si puedes lanzar subagentes, que la haga un revisor que no redactó el documento. Compara también los hechos que repiten varios documentos, y al corregir uno, búscalo en todos.
+
+Revisa además la coherencia de nombres entre documentos y los índices del visor (`_sidebar.md`, `mkdocs.yml`, `docs/README.md`). Si tocaste código, el diff solo puede tener comentarios.
 
 Al terminar, deja la línea base para mantener la documentación (`maintenance.md` § Línea base): el manifiesto `docs/.manifiesto-docs.json` y
 
@@ -135,12 +138,14 @@ python scripts/check_drift.py "<ruta del proyecto>" --mark-verified all --level 
 - Qué preguntaste y dónde quedó cada respuesta.
 - Los `TODO` y pendientes que quedaron, con sección y responsable.
 - Los conteos de verificación de cada guía (rutas, tablas, controles de permiso, archivos de prueba, requisitos, elementos del inventario) y la salida de los scripts.
+- La revisión de afirmaciones: cuántas se revisaron, cuántas eran falsas y si se corrigieron.
 - Qué es *Verificado* y qué solo *Observado*: no digas "las pruebas pasan" si no las ejecutaste.
 - Problemas del código encontrados al documentar (validaciones inconsistentes, permisos solo en la pantalla). Repórtalos, no los arregles.
 
 ## 4. Errores a evitar
 
 - **Inventar para completar una plantilla.** Si falta información, pregúntala; si no existe, la sección se omite o dice que no aplica.
+- **Tomar los 0 errores de los scripts como prueba de que el documento es correcto.** Solo prueban la estructura y que las citas existen; la verdad de lo afirmado la da la revisión de afirmaciones.
 - **Parafrasear la interfaz.** Botones, campos y mensajes van con el texto exacto del código, en **negrita** (etiquetas) o entre comillas (mensajes). Los términos de otros sistemas y los datos de ejemplo van en `código`, nunca en negrita.
 - **Confundir existencia con funcionamiento.** Un script de pruebas no dice que pasen; un cron de respaldo no garantiza un RPO; un archivo de configuración no dice que producción lo use (`evidence.md`).
 - **Documentar lo planeado como si existiera.** Lo que está en un plan, un TODO del código o un feature flag apagado va como *Planificado*, fuera de la descripción del sistema.
