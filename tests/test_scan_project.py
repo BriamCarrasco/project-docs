@@ -35,8 +35,9 @@ final router = GoRouter(routes: [
 """
 
 
-class FlutterLanna(ProjectCase):
-    """Every finding of the Lanna (Flutter eReader) report, reproduced in a fictional project."""
+class FlutterApp(ProjectCase):
+    """A fictional Flutter desktop/mobile app with the cases a real-project test found: nested GoRouter routes,
+    private widgets, Drift, FFI, platform channels, ARB parity, release scripts, test wrappers and more."""
 
     def setUp(self):
         super().setUp()
@@ -45,9 +46,9 @@ class FlutterLanna(ProjectCase):
                              "ReaderEntry", "EmptyLibraryView", "NativePage", "_LevelView", "_ErrorView"))
         self.files({
             ".gitignore": "lib/curl_lab/\ndesign/\nandroid/key.properties\n",
-            "lib/main.dart": "void main() => runApp(const LannaApp());\n",
-            "lib/app.dart": "class LannaApp extends StatelessWidget {}\n",
-            "pubspec.yaml": ("name: lanna\nversion: 0.1.0\nenvironment:\n  sdk: '>=3.5.0 <4.0.0'\n"
+            "lib/main.dart": "void main() => runApp(const LectorApp());\n",
+            "lib/app.dart": "class LectorApp extends StatelessWidget {}\n",
+            "pubspec.yaml": ("name: lector\nversion: 0.1.0\nenvironment:\n  sdk: '>=3.5.0 <4.0.0'\n"
                              "dependencies:\n  flutter:\n    sdk: flutter\n  flutter_localizations:\n    sdk: flutter\n"
                              "  flutter_riverpod: ^2.5.1\n  drift: ^2.18.0\n  go_router: ^14.0.0\n  pdfrx: ^2.1.4\n"
                              "dev_dependencies:\n  flutter_test:\n    sdk: flutter\n  drift_dev: ^2.18.0\n"
@@ -71,10 +72,10 @@ class FlutterLanna(ProjectCase):
             "linux/runner/main.cc": "int main() {}\n",
             "lib/data/storage/random_source.dart": "import 'dart:ffi';\nfinal lib = DynamicLibrary.open('libc.so.6');\n",
             "lib/data/comic/libarchive.dart": "final a = DynamicLibrary.open(nombreLib());\n",
-            "lib/data/library/folder_access.dart": "const canal = MethodChannel('lanna/saf');\n",
+            "lib/data/library/folder_access.dart": "const canal = MethodChannel('lector/saf');\n",
             "lib/data/epub/epub_document.dart": "// an acronym list\nfinal role = 'doc-pagebreak';\nvoid f() { if (role == 'doc-pagebreak') {} }\n",
             "lib/core/theme/tokens.dart": "const radioBorde = 12.0;\n",
-            "lib/perf_probe.dart": "const medir = bool.fromEnvironment('LANNA_PERF');\nfinal t = Timer.periodic(d, (_) {});\n",
+            "lib/perf_probe.dart": "const medir = bool.fromEnvironment('LECTOR_PERF');\nfinal t = Timer.periodic(d, (_) {});\n",
             "lib/state.dart": ("final libros = StreamProvider<List<Libro>>((ref) => ref.watch(repo).libros());\n"
                                "final progreso = FutureProvider.family<double, int>((ref, id) async => 0);\n"
                                "final ajustes = NotifierProvider<Ajustes, Estado>(Ajustes.new);\n"),
@@ -99,10 +100,10 @@ class FlutterLanna(ProjectCase):
                 '<application><activity><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>'
                 '<intent-filter><action android:name="android.intent.action.VIEW"/><data android:mimeType="application/epub+zip"/></intent-filter>'
                 '</activity></application><queries><intent><action android:name="android.intent.action.OPEN_DOCUMENT_TREE"/></intent></queries></manifest>'),
-            "android/app/src/main/kotlin/cl/lanna/MainActivity.kt": 'MethodChannel(engine.dartExecutor.binaryMessenger, "lanna/saf")\n',
+            "android/app/src/main/kotlin/cl/lector/MainActivity.kt": 'MethodChannel(engine.dartExecutor.binaryMessenger, "lector/saf")\n',
             "android/key.properties": "storePassword=x\n",
             "windows/runner/main.cpp": "//", "macos/Runner/AppDelegate.swift": "//",
-            "windows/installer/lanna.iss": "[Setup]\n", "linux/packaging/lanna.desktop": "[Desktop Entry]\n",
+            "windows/installer/lector.iss": "[Setup]\n", "linux/packaging/lector.desktop": "[Desktop Entry]\n",
             "scripts/release.ps1": "& flutter @('build', 'apk', '--release')\n& flutter build windows\n",
             "scripts/release-linux.sh": "flutter build linux --release\n",
             ".github/workflows/linux.yml": "steps:\n  - run: ./scripts/release-linux.sh\n",
@@ -157,12 +158,12 @@ class FlutterLanna(ProjectCase):
         self.assertEqual(self.note("dependency", "flutter"), "runtime sdk: flutter")
 
     def test_missing_detections(self):
-        self.assertIn("LANNA_PERF", self.data["env"])
+        self.assertIn("LECTOR_PERF", self.data["env"])
         self.assertIn("Manrope, Newsreader", self.note("asset", "fonts"))
         self.assertIn("shaders/page_curl.frag", self.note("asset", "shaders"))
         self.assertEqual(len(findings(self.data, "flutter", "native")), 2)
         channels = self.ids("integration")
-        self.assertTrue({"platform channel lanna/saf", "platform channel lanna/saf (native side)"} <= channels, channels)
+        self.assertTrue({"platform channel lector/saf", "platform channel lector/saf (native side)"} <= channels, channels)
         self.assertIn("intent filter VIEW", channels)
         books = self.note("model", "Books")
         for part in ("PK autoincrement", "enum BookFormat", "nullable", "default const Constant(0)"):
@@ -197,15 +198,15 @@ class FlutterLanna(ProjectCase):
         self.assertIn("`/collections/:id` — `lib/core/router/app_router.dart:", self.md)
         self.assertIn("GoRoute name 'collection' → CollectionScreen", self.md)
         self.assertIn("`test/widget_test.dart` — widget: 2 test(s)", self.md)
-        self.assertTrue({"scripts/release.ps1", "windows/installer/lanna.iss", "linux/packaging/lanna.desktop"} <= set(self.data["release"]))
+        self.assertTrue({"scripts/release.ps1", "windows/installer/lector.iss", "linux/packaging/lector.desktop"} <= set(self.data["release"]))
 
     def test_platforms_say_how_they_are_built(self):
         self.assertEqual(self.note("platform", "android"), "built by: scripts/release.ps1")     # 'build', 'apk' as a list
-        self.assertEqual(self.note("platform", "windows"), "built by: scripts/release.ps1; packaged by: windows/installer/lanna.iss")
+        self.assertEqual(self.note("platform", "windows"), "built by: scripts/release.ps1; packaged by: windows/installer/lector.iss")
         self.assertEqual(self.note("platform", "linux"), "built by: scripts/release-linux.sh (run by .github/workflows/linux.yml:2); "
                                                          "packaged by: linux/packaging/ (1 file)")
         self.assertEqual(self.note("platform", "ios"), "no ios/ folder: not a target of this app")
-        self.assertIn("windows/installer/lanna.iss", self.note("platform", "windows"))
+        self.assertIn("windows/installer/lector.iss", self.note("platform", "windows"))
         self.assertIn("no build script, installer or CI job", self.note("platform", "macos"))
 
 
