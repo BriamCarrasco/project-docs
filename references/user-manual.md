@@ -58,7 +58,7 @@ Guarda el inventario en `.inventario-manual.md`, en la misma carpeta del manual,
 # Inventario del manual de usuario — <Producto>
 
 Construido desde el código el AAAA-MM-DD. Total: <N> elementos.
-Marca `[x]` y enlaza la sección del manual al documentar cada elemento.
+Estados: `[ ]` pendiente · `[x]` documentado (con enlace a su sección) · `[-]` excluido (con "Excluido: motivo") · `[?]` no verificable (con "No verificable: motivo").
 
 ## Pantallas, vistas y menús
 - [ ] Inicio de sesión (`/login`) — `src/app/(auth)/login/page.tsx`
@@ -80,9 +80,12 @@ Marca `[x]` y enlaza la sección del manual al documentar cada elemento.
 ## Requisitos, instalación, actualización y desinstalación
 ```
 
+Formato de un elemento: `- [x] <ID opcional> <descripción> — `<fuente>` → [§N](MANUAL-DE-USUARIO.md#ancla)`. La fuente es un archivo del repositorio, con línea (`:42`, `:42-60`) o símbolo (`::crearActivo`) opcionales.
+
 Reglas del inventario (`check_docs.py` las verifica):
 - **Un elemento por cosa verificable**: un campo, un mensaje, un botón, un estado vacío. "Estados vacíos de Mis proyectos (cargando, sin empleado, sin proyectos…)" son varios elementos, no uno. Un elemento agrupado se puede marcar `[x]` aunque una de sus partes no esté documentada, y entonces la verificación de cobertura deja de servir.
-- **Cada elemento nombra el archivo concreto** donde se encontró (`apps/web/src/areas/horas/pantalla.tsx`), no una carpeta ni un comodín (`apps/web/src/**`). Si aparece en varios archivos, nómbralos todos. Un mismo mensaje va una sola vez.
+- **Cada elemento nombra el archivo concreto** donde se encontró (`apps/web/src/areas/horas/pantalla.tsx`), no una carpeta ni un comodín (`apps/web/src/**`), y ese archivo debe existir dentro del repositorio. Si aparece en varios archivos, nómbralos todos. Un mismo mensaje va una sola vez; un ID repetido es error.
+- **El `Total:` de la cabecera coincide** con la cantidad de elementos. Si no, es error.
 - **Lo que no existe no va en el inventario.** "No hay exportación" o "No aplica: no hay CLI" no son elementos: la sección del manual lo dice en una frase.
 
 ## Paso 2: Redacción
@@ -113,7 +116,7 @@ presionar y cada mensaje que el sistema puede mostrarte. Para instalar o mantene
 el [manual de administración y operación](../07-operacion/MANUAL-DE-ADMINISTRACION-Y-OPERACION.md).
 
 ### Convenciones de este documento
-- **Negrita**: nombre exacto de un botón, campo, pestaña o menú, tal como aparece en la interfaz.
+- **Negrita**: nombre exacto de un botón, campo, pestaña o menú, tal como aparece en la interfaz. Las rutas de menú van separadas por `›`: **Ajustes › Usuarios**.
 - `Monoespaciada`: valores literales, direcciones (`/login`), nombres de columnas de un archivo.
 - Un asterisco (`*`) junto a un campo indica que es **obligatorio**.
 - `> ⚠️ Pendiente de confirmar`: dato que nadie pudo confirmar todavía. Esta línea va solo si quedó alguno.
@@ -198,7 +201,9 @@ Cada mensaje aparece en la tabla de su funcionalidad **y** en la referencia de e
 - **Las comillas son solo para textos que la app muestra tal cual.** `check_ui_texts.py` busca cada texto entre comillas en el código, así que todo lo que pongas entre comillas tiene que estar en él:
   - Un dato de ejemplo (un nombre, un proyecto, una actividad, lo que la persona escribe) va en `código`: toca la tarjeta `Ampliación Subestación Norte`, escribe `perez soto`.
   - Un texto de la app que muestra datos va con las partes variables como marcador en cursiva: "*Trabajador* · *fecha* · *horas*", no "Juan Pérez · 2026-12-10 · 9 h".
-  - Un término de otro sistema (un campo de Odoo, una opción de Windows) va en **negrita** o en `código`, no entre comillas.
+  - Un término de otro sistema (un campo de Odoo, una opción de Windows) va en `código`, no entre comillas ni en negrita: la negrita es solo para la interfaz de este sistema, y `check_ui_texts.py` la busca en el código.
+- **La negrita es solo para etiquetas de la interfaz.** `check_ui_texts.py` comprueba cada una. No cuentan como etiqueta (y por eso puedes usarlas para dar formato): los títulos, la negrita de entrada que termina en `:` (**Nota:**, **Resultado:**), una línea entera en negrita y una frase en negrita que termina en `.`, `?` o `!`. Fuera de esos casos, no uses negrita para enfatizar: usa *cursiva*.
+- **Dentro de un mensaje citado, las comillas internas van tipográficas** (“…”), no rectas: "No se encontró el archivo “informe.pdf”". Con comillas rectas el verificador corta la cita en dos.
 - Usa la **misma terminología** en todo el manual y define cada término en el glosario. Si la interfaz dice "Colaborador", no escribas "empleado" ni "usuario" para lo mismo.
 - Incluye **ejemplos concretos y realistas** (un código de activo, un nombre, una fecha), no genéricos ("ingrese el valor"). Los datos de ejemplo son ficticios: nunca copies datos de personas reales de seeds o fixtures.
 - Escribe para alguien **sin conocimientos técnicos**, salvo en el apartado de configuración avanzada.
@@ -216,7 +221,7 @@ Las capturas ayudan, pero solo si son reales:
 
 ### Lo que no se puede deducir del código
 
-No lo inventes ni lo dejes pendiente: **pregúntaselo al desarrollador** (`SKILL.md`, paso 5). Junta las dudas mientras inventarías y redactas, y hazlas en una tanda al terminar el borrador. Cada pregunta dice qué viste, en qué archivo, y la respuesta que sugiere el código:
+No lo inventes ni lo dejes pendiente: **pregúntaselo al desarrollador** (`SKILL.md` § 3.5). Junta las dudas mientras inventarías y redactas, y hazlas en una tanda al terminar el borrador. Cada pregunta dice qué viste, en qué archivo, y la respuesta que sugiere el código:
 
 > En `apps/api/src/correo.ts` se envía un correo al crear la asignación, pero la plantilla vive en Microsoft Graph. ¿A quién le llega y qué dice? (a) al colaborador, con el detalle del equipo *(recomendada: es lo que sugiere el código)*; (b) a TI; (c) otro.
 
@@ -225,7 +230,7 @@ Casos típicos: un correo cuya plantilla vive en un servicio externo, un comport
 Solo si el desarrollador no lo sabe o pide dejarlo para después, documenta lo que sí se sabe y marca el resto, indicando quién debe responder:
 
 ```markdown
-> ⚠️ Pendiente de confirmar (TI): a quién llega el correo de bienvenida.
+> ⚠️ Pendiente de confirmar: a quién llega el correo de bienvenida (responde: TI).
 ```
 
 ## Paso 3: Verificación de cobertura (obligatoria antes de terminar)
@@ -234,15 +239,37 @@ Solo si el desarrollador no lo sabe o pide dejarlo para después, documenta lo q
    `- [x] "Selecciona un activo" — `src/lib/validations/asignacion.schema.ts` → [§4.2.1](MANUAL-DE-USUARIO.md#421-crear-una-asignación)`
    Usa el formato de ancla del visor del proyecto (ver `style.md` § Anclas).
 2. Corre `python scripts/check_docs.py "<proyecto>"`. Además de los enlaces, verifica la cobertura:
-   - Es **ERROR** cada elemento sin `[x]`, sin enlace a su sección o sin el archivo concreto donde se encontró.
-   - Es **WARN** cada elemento que agrupa varias cosas: sepáralo.
-   - Como los enlaces se validan, una sección mal referenciada también falla.
-   - Al final informa el total de elementos y los cubiertos.
-3. Corre `python scripts/check_ui_texts.py "<proyecto>"`:
-   - **Manual → código:** revisa cada texto marcado `NOT FOUND`. Si es un mensaje de la app, corrígelo para que sea el texto exacto. Si es un dato de ejemplo o un término de otro sistema, cambia las comillas por `código` o por marcadores en cursiva (ver § Normas de redacción). La meta es 0 `NOT FOUND`: así la próxima revisión solo muestra problemas reales.
-   - **Código → manual:** revisa cada candidato. Si la persona puede verlo, agrégalo al inventario y al manual. Si es interno (registro del servidor, herramientas de TI, datos de demostración) o la interfaz no puede mostrarlo, descártalo y anótalo en el resumen.
+   - Es **ERROR** cada elemento sin `[x]`, sin enlace a una sección que exista, con una fuente que no existe o no es un archivo concreto, un `[-]` o `[?]` sin motivo, un ID repetido o un `Total:` que no cuadra.
+   - Es **WARN** cada elemento que agrupa varias cosas (sepáralo), una línea o símbolo que no se encuentra en la fuente, y la sección enlazada que no menciona el elemento ("mención débil": revisa que el enlace sea el correcto).
+   - Informa el estado: `COMPLETE` solo si todos los elementos están `[x]`. Los `[-]` y `[?]` se informan aparte y dejan el inventario `INCOMPLETE`: excluir algo es una decisión que se dice, no una forma de cerrar el conteo.
+   - Esta verificación es **estructural** (cada elemento tiene fuente y sección); que la sección explique bien el elemento sigue siendo trabajo de lectura.
+3. Corre `python scripts/check_ui_texts.py "<proyecto>" --strict`. Cada texto citado y cada etiqueta en negrita recibe un estado:
+
+   | Estado | Significa | Qué hacer |
+   |---|---|---|
+   | `EXACT_MATCH` | Está tal cual en el código (se tolera solo un `.` o `…` final). | Nada. |
+   | `TEMPLATE_MATCH` | Calza con un texto con variables (`${n}`, `{0}`, ICU, `%s`). | Nada; revisa que las partes variables estén en *cursiva*. |
+   | `PARTIAL_MATCH` | Se parece, pero difiere: texto agregado o cortado, mayúsculas, puntuación. | Corrígelo al texto exacto. Si es correcto (el código lo arma en partes), regístralo en el triaje. |
+   | `NOT_FOUND` | No está en el código ni en las traducciones. | Si es de la app, corrígelo. Si es un dato de ejemplo o de otro sistema, cámbialo a `código`. |
+   | `NOT_VERIFIABLE` | Es solo marcador (*mensaje del servidor*), o no hay de qué compararlo. | Revísalo a mano y regístralo. |
+
+   El informe da la evidencia (archivo:línea o clave de traducción) de cada coincidencia. La meta es salida 0 con `--strict`.
+   - **Código → manual:** revisa cada candidato. Si la persona puede verlo, agrégalo al inventario y al manual. Si es interno (registro del servidor, herramientas de TI, datos de demostración) o la interfaz no puede mostrarlo, descártalo **con su motivo** en el registro de triaje.
+   - **Registro de triaje** (`.triaje-textos-ui.md`, junto al manual, en el repositorio): lo revisado a mano, para no revisarlo de nuevo en cada ejecución.
+
+     ```markdown
+     # Triaje de textos de interfaz
+
+     ## Candidatos descartados
+     - `Error interno del servidor` — solo aparece en el registro del servidor
+
+     ## Citas revisadas
+     - `Se guardó el turno de Ana` — el código arma el texto en dos partes (`turnos.ts:88`)
+     ```
+
+     Una entrada sin motivo, o que ya no corresponde a nada, aparece en el informe para que se limpie.
 4. **No des el manual por terminado** mientras quede algún elemento sin marcar. Si al redactar descubres algo que no estaba en el inventario, agrégalo y documéntalo.
-5. En el resumen final informa cuántos elementos tiene el inventario, confirma que están todos cubiertos, indica qué candidatos de `check_ui_texts.py` descartaste y por qué, y menciona si quedó algún `⚠️ Pendiente de confirmar` (solo los que el desarrollador no pudo responder).
+5. En el resumen final informa cuántos elementos tiene el inventario y su estado según `check_docs.py`, los conteos por estado de `check_ui_texts.py`, qué candidatos descartaste y por qué, y menciona si quedó algún `⚠️ Pendiente de confirmar` (solo los que el desarrollador no pudo responder).
 
 Conserva `.inventario-manual.md` en el repositorio: la próxima actualización del manual parte de él y solo agrega lo nuevo.
 

@@ -9,7 +9,12 @@
 El código muestra qué datos existen, pero casi nunca si se respaldan, dónde ni cada cuánto. Por eso:
 
 - **Nunca afirmes que existe un respaldo sin evidencia:** un script, un cron, la configuración del proveedor o la respuesta del desarrollador. Un plan que dice "se respalda a diario" sin que sea cierto es peor que no tener plan.
-- **Pregunta temprano** (`SKILL.md`, paso 5) y en una sola tanda: qué se respalda hoy, cómo, dónde y cada cuánto; el RPO y el RTO aceptados; cuándo se probó una restauración por última vez.
+- **Una frecuencia programada no es un RPO real.** Un cron diario de `pg_dump` (*Observado*) dice qué se intenta hacer, no qué se puede recuperar. Para afirmar que un RPO o un RTO **se cumplen** hacen falta dos evidencias *Verificado* (`evidence.md`):
+  1. **Copias exitosas:** un registro de que el respaldo corre y termina bien (el log del job, el listado de archivos con fecha y tamaño, el panel del proveedor).
+  2. **Una restauración probada:** fecha, qué se restauró, cuánto tardó y que la app funcionó después.
+  
+  Sin esas dos, el RPO y el RTO se escriben como **objetivo** (*Confirmado* si el negocio los acordó, *Propuesto* si los sugieres tú), y el documento dice que no se ha comprobado que se alcancen.
+- **Pregunta temprano** (`SKILL.md` § 3.5) y en una sola tanda: qué se respalda hoy, cómo, dónde y cada cuánto; el RPO y el RTO aceptados; cuándo se probó una restauración por última vez.
 - **Si no hay respaldos o nunca se probó una restauración,** el documento lo dice al inicio, como un riesgo, con lo que habría que hacer. No es un `TODO`: es el hallazgo más importante del documento.
 
 ## Conceptos
@@ -41,7 +46,8 @@ Ambos los decide el negocio, no el código. Si nadie los definió, propón valor
 ## Índice
 
 ## 1. Objetivos de recuperación
-<Tabla Activo | RPO | RTO | Quién lo definió y cuándo.>
+<Tabla Activo | RPO objetivo | RTO objetivo | Quién lo definió y cuándo | ¿Comprobado? (Verificado con la prueba de §6, o
+"No comprobado").>
 
 ## 2. Inventario de lo que hay que proteger
 <Tabla Activo | Qué contiene | Dónde está | ¿Se puede reconstruir? (desde qué) | Criticidad. Base de datos, archivos subidos,
@@ -49,7 +55,8 @@ configuración y secretos, código e imágenes, datos en sistemas externos.>
 
 ## 3. Respaldos
 <Tabla Activo | Método | Frecuencia | Retención | Dónde queda (fuera del servidor) | Cifrado | Responsable | Cómo se
-comprueba que corrió.>
+comprueba que corrió | Evidencia (Observado: el script o cron; Verificado: el registro de una copia exitosa; Confirmado:
+lo dijo TI; No verificable: sin acceso).>
 
 ## 4. Restauración
 ### 4.1. Restaurar la base de datos
@@ -79,4 +86,5 @@ secreto filtrado, caída del sistema externo. Para cada uno: qué se pierde, qu�
 
 - Cada tabla y bucket del modelo de datos está en el inventario del §2.
 - Cada afirmación del §3 tiene su evidencia (archivo o respuesta del desarrollador).
+- Ningún RPO o RTO se presenta como alcanzado sin una copia exitosa y una restauración probada registradas (§6).
 - Corre `check_docs.py`.

@@ -1,146 +1,570 @@
 #!/usr/bin/env python3
-"""Validate the Markdown documentation of a project.
+"""Validate the Markdown documentation of a project. Read-only: it never modifies the project.
 
 Usage:
     python check_docs.py <project_root> [--files a.md b.md ...] [--bilingual]
+                         [--viewer auto|github|docsify|mkdocs] [--json [PATH]]
 
-Checks every README*/CHANGELOG*/CONTRIBUTING* at the root and every .md under docs/:
-  ERRORS (exit code 1)
-    - broken relative links and images (including #anchors to headings)
-    - unbalanced ``` code fences
-    - `npm|pnpm|yarn run <script>` / `make <target>` that do not exist in the project
-    - text that looks like a real secret (API keys, tokens, passwords with values)
-    - EN/ES pair with different structure (headings per level, code blocks, mermaid, tables)
-    - EN/ES pair missing (only with --bilingual, or when the project already has *.es.md files)
-    - coverage of every inventory (docs/**/.inventario-*.md: the user manual's, the roles matrix's…):
-      every item must be checked `[x]`, link to the section that documents it, and name the concrete
-      source file(s) where it was found (a `path/file.ext`, not a folder or a glob like `src/**`)
-  WARNINGS
-    - TODO markers, "⚠️ Pendiente de confirmar" and pending screenshots ([CAPTURA: …] / [SCREENSHOT: …])
-    - documents loose in docs/ when the project uses the numbered folder layout (docs/NN-tema/)
-    - empty sections (heading immediately followed by another heading of same/higher level)
-    - inventory items that bundle several things (3+ quoted texts, or a list of 3+ in parentheses):
-      split them, one verifiable thing per item, or a bundled item can be [x] with parts undocumented
-    - EN/ES pair without a language switcher in the first lines
+Checks every README*/CHANGELOG*/CONTRIBUTING*/SECURITY* (up to 3 folders deep) and every .md under a docs/ folder.
 
-Standard library only. Never modifies files.
+ERRORS (exit code 1)
+  - broken relative links and images (inline, reference-style and HTML src/href), percent-encoding decoded
+  - #anchors that no viewer generates for the target heading (see --viewer)
+  - unclosed code fences (CommonMark rules: ```` can wrap ```; ~~~ and ``` do not close each other)
+  - `npm|pnpm|yarn|bun run <script>`, `npm test|start`, `yarn|pnpm <script>` and `make [-C dir] <target>` that do not
+    exist in the package.json / Makefile of the folder where the command runs (`cd`, --prefix, -C, --workspace,
+    yarn workspace). Static check only: the command is never executed.
+  - text that looks like a real secret (the value is never printed)
+  - EN/ES pair with different structure; with --bilingual, a document without its pair
+  - coverage inventories (docs/**/.inventario-*.md), item by item — see "Inventories" below
+WARNINGS
+  - an anchor that works in another viewer but not in the one the project uses
+  - TODO, "Pendiente de confirmar" and pending screenshots ([CAPTURA: …])
+  - documents loose in docs/ when the project uses numbered folders (docs/NN-tema/)
+  - empty sections; `path/file.ext` references to source files that do not exist
+  - a script that exists only in another folder's package.json than the one the command runs in
+  - EN/ES pair without a language switcher in the first lines
+
+Inventories (`.inventario-*.md`). Each item: `- [x] <ID opcional> Descripción — `ruta/archivo.ext` → [§N](DOC.md#ancla)`
+  States: [x] covered · [ ] pending · [-] excluded (needs "Excluido: <motivo>") · [?] not verifiable
+  (needs "No verificable: <motivo>"). Sources: repo-relative files that must exist inside the root (names without
+  extension, like Makefile, are fine), optionally with `:42`, `:42-60` (line range, checked against the file length)
+  or `::Simbolo` (checked as plain text in the file: no semantic resolution). A covered item must link a section
+  (#anchor) of a real Markdown document of the docs set. Duplicate IDs are errors; apparent duplicates and items that
+  bundle several things are warnings. The declared "Total: N" must match. COMPLETE = no pending, no "not verifiable",
+  no invalid items. This is STRUCTURAL coverage: the script also warns when the linked section does not mention the
+  item (heuristic), but it cannot prove the section explains the behaviour, nor that the inventory is exhaustive.
+
+--files: per-file checks only run on those files; inventories only if they are listed; the folder-layout check is
+global and is skipped. Links are still resolved against the whole project.
+
+Exit codes: 0 no errors · 1 errors found (or no documentation to check) · 2 bad arguments, invalid root, a file
+passed with --files that does not exist, or an internal error.
+Standard library only.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
+import posixpath
 import re
+import shlex
 import sys
-import unicodedata
+import urllib.parse
+from fnmatch import fnmatch
 from pathlib import Path
 
-SKIP_DIRS = {"node_modules", ".git", "vendor", ".venv", "venv", "dist", "build", ".next"}
-LINK_RE = re.compile(r"!?\[(?:[^\]\[]|\[[^\]]*\])*\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
-HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
-FENCE_RE = re.compile(r"^\s*(```|~~~)")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from common import markdown as md  # noqa: E402
+from common import paths, reporting, security  # noqa: E402
+from common.reporting import UsageError  # noqa: E402
+
+INVENTORY_GLOB = ".inventario-*.md"
+DOCS_ROOT_OK = {"readme.md", "_sidebar.md", "_navbar.md", "_coverpage.md", "index.md", "home.md"}
+ROOT_DOC_RE = re.compile(r"(readme|changelog|contributing|security|code_of_conduct)", re.I)
 TODO_RE = re.compile(r"\bTODO\b|\bPENDIENTE:")  # case-sensitive: "todo"/"Pendiente" are normal Spanish words
 SHOT_RE = re.compile(r"\[(CAPTURA|SCREENSHOT)\s*:", re.I)
 PENDING_RE = re.compile(r"Pendiente de confirmar|To be confirmed", re.I)
-INVENTORY_GLOB = ".inventario-*.md"
-DOCS_ROOT_OK = {"readme.md", "_sidebar.md", "_navbar.md", "_coverpage.md", "index.md", "home.md"}
-ITEM_RE = re.compile(r"^\s*[-*]\s+\[([ xX])\]\s+(.*)$")
-MD_LINK_RE = re.compile(r"\]\(\s*<?([^)\s>]+\.md)?(#[^)\s>]+)?>?\s*\)")
-CMD_RE = re.compile(r"\b(?:npm|pnpm|yarn|bun)\s+run\s+([\w:.\-]+)|\bmake\s+([\w.\-]+)")
-SECRET_RES = [
-    re.compile(r"AKIA[0-9A-Z]{16}"),
-    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}"),
-    re.compile(r"\bsk-[A-Za-z0-9_\-]{20,}"),
-    re.compile(r"\bxox[abpr]-[A-Za-z0-9\-]{10,}"),
-    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
-    re.compile(r"eyJ[A-Za-z0-9_\-]{20,}\.[A-Za-z0-9_\-]{20,}\.[A-Za-z0-9_\-]{10,}"),  # JWT
-    re.compile(r"(?i)\b(password|passwd|pwd|secret|api[_-]?key|token|clave|contrase(?:ñ|n)a)\b\s*[:=]\s*['\"]?(?!<|\$|\{|TODO|your|tu_|su_|xxx|\*\*\*|changeme|cambiar|example|ejemplo)[A-Za-z0-9+/_\-!@#%^&*.]{8,}"),
-]
-
-
-def slugify(text: str) -> str:
-    """GitHub-style heading anchor."""
-    text = re.sub(r"`|\*\*|__|\[([^\]]*)\]\([^)]*\)", lambda m: m.group(1) or "", text)
-    text = text.strip().lower()
-    text = "".join(ch for ch in text if ch.isalnum() or ch in " -_" or unicodedata.category(ch).startswith("M"))
-    return text.replace(" ", "-")
-
-
-def strip_code(lines: list[str]) -> list[tuple[int, str, bool]]:
-    """Return (lineno, text, in_code) tuples."""
-    out, in_code = [], False
-    for i, line in enumerate(lines, 1):
-        if FENCE_RE.match(line):
-            out.append((i, line, True))
-            in_code = not in_code
-            continue
-        out.append((i, line, in_code))
-    return out
-
-
-def structure(text: str) -> dict:
-    lines = text.splitlines()
-    s = {"h1": 0, "h2": 0, "h3": 0, "h4": 0, "code_blocks": 0, "mermaid": 0, "tables": 0}
-    in_code = False
-    prev_table = False
-    for line in lines:
-        if FENCE_RE.match(line):
-            if not in_code:
-                s["code_blocks"] += 1
-                if "mermaid" in line:
-                    s["mermaid"] += 1
-            in_code = not in_code
-            continue
-        if in_code:
-            continue
-        m = HEADING_RE.match(line)
-        if m and len(m.group(1)) <= 4:
-            s[f"h{len(m.group(1))}"] += 1
-        is_sep = bool(re.match(r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$", line))
-        if is_sep and not prev_table:
-            s["tables"] += 1
-        prev_table = is_sep
-    return s
-
-
-def collect_files(root: Path, max_depth: int = 3) -> list[Path]:
-    """README/CHANGELOG/CONTRIBUTING… at any level (monorepos) + every .md under a docs/ folder."""
-    files = set()
-    for p in root.rglob("*.md"):
-        parts = p.relative_to(root).parts
-        if set(parts) & SKIP_DIRS or any(x.startswith(".") for x in parts[:-1]):
-            continue
-        if len(parts) - 1 <= max_depth and re.match(r"(readme|changelog|contributing|security|code_of_conduct)", p.name, re.I):
-            files.add(p)
-        elif "docs" in parts[:-1]:
-            files.add(p)
-    return sorted(files)
-
-
-def project_commands(root: Path) -> tuple[set[str], set[str], bool]:
-    scripts, targets, has_pkg = set(), set(), False
-    for pkg in root.rglob("package.json"):
-        if set(pkg.relative_to(root).parts) & SKIP_DIRS:
-            continue
-        has_pkg = True
-        try:
-            scripts |= set((json.loads(pkg.read_text(encoding="utf-8", errors="ignore")) or {}).get("scripts", {}) or {})
-        except json.JSONDecodeError:
-            pass
-    for mk in [root / "Makefile", root / "makefile"]:
-        if mk.is_file():
-            targets |= set(re.findall(r"^([A-Za-z0-9_\-.]+):(?!=)", mk.read_text(encoding="utf-8", errors="ignore"), re.M))
-    return scripts, targets, has_pkg
-
-
+LINK_RE = re.compile(r"!?\[(?:[^\]\[]|\[[^\]]*\])*\]\(\s*<?([^)\s>]*)>?(?:\s+\"[^\"]*\")?\s*\)")
+REF_DEF_RE = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*<?(\S+?)>?(?:\s|$)")
+HTML_LINK_RE = re.compile(r"<(?:a|img)\b[^>]*?\b(?:href|src)=\"([^\"]+)\"", re.I)
+ITEM_RE = re.compile(r"^\s*[-*]\s+\[([ xX?\-])\]\s+(.*)$")
+ITEM_ID_RE = re.compile(r"^(?:\*\*|`)?([A-Z][A-Z0-9]{0,9}-\d{1,5}[A-Za-z0-9.\-]*)(?:\*\*|`)?(?=[:.\s]|$)")
+SRC_SPEC_RE = re.compile(r"^(?P<path>.+?)(?:(?::|#L)(?P<l1>\d+)(?:-L?(?P<l2>\d+))?|::(?P<sym>[A-Za-z_][\w.$]*))?$")
+MD_LINK_IN_ITEM = re.compile(r"\[[^\]]*\]\(\s*<?([^)\s>]*)>?\s*\)")
+SOURCE_REF_RE = re.compile(r"^[\w@.\-]+(?:/[\w@.\-\[\]()]+)+\.[A-Za-z0-9]{1,8}(?::\d+(?:-\d+)?)?$")
+SHELL_INFO = {"", "bash", "sh", "shell", "zsh", "console", "terminal", "powershell", "ps1", "pwsh", "cmd", "bat", "batch"}
 LANG_SUFFIX = re.compile(r"\.(es|en)\.md$", re.I)
+PM_BUILTINS = {"install", "i", "add", "remove", "rm", "up", "update", "upgrade", "dlx", "exec", "create", "init", "why",
+               "list", "ls", "outdated", "audit", "publish", "link", "unlink", "store", "config", "set", "import",
+               "rebuild", "prune", "patch", "patch-commit", "info", "workspace", "workspaces", "global", "cache",
+               "dedupe", "licenses", "login", "logout", "pack", "version", "versions", "help", "node", "env", "fetch",
+               "deploy", "setup", "bin", "root", "server", "self-update", "policies", "plugin", "constraints", "npm",
+               "explain", "search", "doctor", "approve-builds", "completion", "x", "ci"}
+STOPWORDS = {"desde", "hasta", "sobre", "entre", "cuando", "donde", "puede", "pueden", "tiene", "tienen", "según",
+             "también", "solo", "sólo", "están", "estas", "estos", "otros", "otras", "cada", "todas", "todos",
+             "with", "from", "that", "this", "which", "their", "there", "pantalla", "botón", "campo", "mensaje",
+             "acción", "opción", "sección", "lista", "muestra", "permite"}
 
+
+class Report:
+    def __init__(self) -> None:
+        self.errors: list[dict] = []
+        self.warnings: list[dict] = []
+
+    def _add(self, bucket: list, code: str, file: str, line: int | None, msg: str) -> None:
+        bucket.append({"code": code, "file": file, "line": line, "message": security.redact(msg)})
+
+    def error(self, code: str, file: str, line: int | None, msg: str) -> None:
+        self._add(self.errors, code, file, line, msg)
+
+    def warn(self, code: str, file: str, line: int | None, msg: str) -> None:
+        self._add(self.warnings, code, file, line, msg)
+
+
+def fmt(f: dict) -> str:
+    loc = f"{f['file']}:{f['line']}" if f.get("line") else f["file"]
+    return f"{loc}: {f['message']}"
+
+
+# --------------------------------------------------------------------------- project facts
+
+def collect_files(root: Path, files: list[str], max_depth: int = 3) -> list[Path]:
+    """README/CHANGELOG/CONTRIBUTING… at any level up to max_depth (monorepos) + every .md under a docs/ folder."""
+    out = []
+    for rel in files:
+        if not rel.lower().endswith(".md"):
+            continue
+        parts = rel.split("/")
+        name = parts[-1]
+        if len(parts) - 1 <= max_depth and ROOT_DOC_RE.match(name):
+            out.append(root / rel)
+        elif "docs" in parts[:-1]:
+            out.append(root / rel)
+    return sorted(out)
+
+
+def detect_viewer(root: Path, files: list[str]) -> str:
+    if (root / "mkdocs.yml").is_file() or (root / "mkdocs.yaml").is_file():
+        return "mkdocs"
+    for rel in files:
+        parts = rel.split("/")
+        if "docs" not in parts[:-1]:
+            continue
+        if parts[-1] == "_sidebar.md":
+            return "docsify"
+        if parts[-1] == "index.html":
+            try:
+                if "docsify" in (root / rel).read_text(encoding="utf-8", errors="ignore"):
+                    return "docsify"
+            except OSError:
+                pass
+    return "github"
+
+
+class Commands:
+    """package.json scripts and Makefile targets per folder, to check documented commands statically."""
+
+    def __init__(self, root: Path, files: list[str]) -> None:
+        self.pkgs: dict[str, dict] = {}
+        self.makes: dict[str, tuple[set[str], bool]] = {}
+        for rel in files:
+            name = rel.rsplit("/", 1)[-1]
+            d = rel.rsplit("/", 1)[0] if "/" in rel else ""
+            if name == "package.json":
+                try:
+                    data = json.loads((root / rel).read_text(encoding="utf-8", errors="ignore") or "{}")
+                except (json.JSONDecodeError, OSError):
+                    continue
+                self.pkgs[d] = {"name": data.get("name"), "scripts": set((data.get("scripts") or {}).keys()),
+                                "has_server_js": (root / d / "server.js").is_file()}
+            elif name in ("Makefile", "makefile", "GNUmakefile"):
+                text = (root / rel).read_text(encoding="utf-8", errors="ignore")
+                targets = set()
+                for m in re.finditer(r"^([A-Za-z0-9_\-./%$(){}]+(?:[ \t]+[A-Za-z0-9_\-./%$(){}]+)*)[ \t]*:(?!=)", text, re.M):
+                    targets |= set(m.group(1).split())
+                dynamic = bool(re.search(r"^\s*-?include\b|^%[^:]*:", text, re.M)) or any("$" in t or "%" in t for t in targets)
+                self.makes[d] = (targets, dynamic)
+
+    def where_script(self, script: str) -> list[str]:
+        return sorted(d or "." for d, p in self.pkgs.items() if script in p["scripts"])
+
+    def pkg_for_workspace(self, ws: str, cwd: str) -> str | None:
+        for d, p in self.pkgs.items():
+            if p.get("name") == ws:
+                return d
+        cand = norm_rel(posixpath.join(cwd, ws))
+        return cand if cand in self.pkgs else None
+
+
+def norm_rel(p: str) -> str | None:
+    p = posixpath.normpath(p.replace("\\", "/")) if p else ""
+    if p in (".", ""):
+        return ""
+    if p.startswith("..") or p.startswith("/"):
+        return None
+    return p
+
+
+# --------------------------------------------------------------------------- command checks
+
+def tokens_of(segment: str) -> list[str]:
+    try:
+        return shlex.split(segment, posix=True)
+    except ValueError:
+        return segment.split()
+
+
+def check_command_line(line: str, state: dict, cmds: Commands, rep: Report, rel: str, ln: int, lenient: bool) -> None:
+    """state['cwd']: folder (repo-relative) where the block runs; None = unknown."""
+    line = re.sub(r"^\s*(?:\$|>|PS[^>]*>|#)\s+", "", line)
+    for segment in re.split(r"&&|\|\||;|\|", line):
+        toks = tokens_of(segment.strip())
+        if not toks:
+            continue
+        head = toks[0]
+        if head == "cd" and len(toks) > 1:
+            target = toks[1]
+            if re.search(r"[$~%<{]", target) or os.path.isabs(target) or re.match(r"^[A-Za-z]:", target):
+                state["cwd"] = None
+            elif state["cwd"] is not None:
+                state["cwd"] = norm_rel(posixpath.join(state["cwd"], target))
+            continue
+        if head in ("npm", "pnpm", "yarn", "bun") and cmds.pkgs:
+            check_pm(head, toks[1:], state, cmds, rep, rel, ln, lenient)
+        elif head in ("make", "gmake") and cmds.makes:
+            check_make(toks[1:], state, cmds, rep, rel, ln, lenient)
+
+
+def check_pm(pm: str, args: list[str], state: dict, cmds: Commands, rep: Report, rel: str, ln: int, lenient: bool) -> None:
+    prefix = workspace = None
+    recursive = False
+    pos: list[str] = []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in ("--prefix", "-C", "--dir", "--cwd") and i + 1 < len(args):
+            prefix = args[i + 1]
+            i += 2
+            continue
+        if a.startswith(("--prefix=", "--dir=", "--cwd=")):
+            prefix = a.split("=", 1)[1]
+        elif a in ("-w", "--workspace", "--filter", "-F") and i + 1 < len(args):
+            workspace = args[i + 1]
+            i += 2
+            continue
+        elif a.startswith(("--workspace=", "--filter=")):
+            workspace = a.split("=", 1)[1]
+        elif a in ("-r", "--recursive", "--workspaces", "-ws", "--if-present"):
+            recursive = recursive or a != "--if-present"
+        elif a.startswith("-"):
+            pass
+        else:
+            pos.append(a)
+        i += 1
+    if pm == "yarn" and len(pos) >= 2 and pos[0] == "workspace":
+        workspace, pos = pos[1], pos[2:]
+    if not pos:
+        return
+    script = None
+    if pos[0] in ("run", "run-script"):
+        script = pos[1] if len(pos) > 1 else None
+    elif pm == "npm" and pos[0] in ("test", "t", "tst", "start", "stop", "restart"):
+        script = "test" if pos[0] in ("t", "tst", "test") else pos[0]
+    elif pm in ("yarn", "pnpm") and pos[0] not in PM_BUILTINS and re.match(r"^[\w:.\-]+$", pos[0]):
+        script = pos[0]
+    if not script or re.search(r"[$<{*]", script) or recursive:
+        return
+    if workspace and re.search(r"[*{]|^\.\.\.", workspace):
+        return  # glob filter: cannot resolve statically
+    found_in = cmds.where_script(script)
+    if lenient or state.get("cwd") is None and not prefix and not workspace:
+        if not found_in and not (script == "start" and any(p["has_server_js"] for p in cmds.pkgs.values())):
+            rep.error("command-not-found", rel, ln, f"`{pm} … {script}`: script `{script}` not found in any package.json")
+        return
+    base = state["cwd"] or ""
+    if prefix:
+        target = norm_rel(posixpath.join(base, prefix))
+    elif workspace:
+        target = cmds.pkg_for_workspace(workspace, base)
+        if target is None:
+            rep.error("workspace-not-found", rel, ln, f"`{pm}` workspace `{workspace}` not found (no package with that name or folder)")
+            return
+    else:
+        target = base
+    if target is None:
+        return
+    shown = target or "."
+    pkg = cmds.pkgs.get(target)
+    if pkg is not None:
+        if script not in pkg["scripts"] and not (script == "start" and pkg["has_server_js"]):
+            extra = f" (it exists in: {', '.join(found_in)})" if found_in else ""
+            rep.error("command-not-found", rel, ln, f"`{pm} … {script}` runs in `{shown}`, whose package.json has no script `{script}`{extra}")
+    elif found_in:
+        rep.warn("command-other-folder", rel, ln, f"`{pm} … {script}` runs in `{shown}`, which has no package.json; `{script}` is defined in: {', '.join(found_in)} — add the `cd` or --prefix")
+    else:
+        rep.error("command-not-found", rel, ln, f"`{pm} … {script}`: script `{script}` not found in any package.json")
+
+
+def check_make(args: list[str], state: dict, cmds: Commands, rep: Report, rel: str, ln: int, lenient: bool) -> None:
+    d = None
+    targets = []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "-C" and i + 1 < len(args):
+            d = args[i + 1]
+            i += 2
+            continue
+        if a == "-f":
+            return  # another makefile: cannot resolve
+        if not a.startswith("-") and "=" not in a:
+            targets.append(a)
+        i += 1
+    base = "" if lenient or state.get("cwd") is None else state["cwd"]
+    folder = norm_rel(posixpath.join(base, d)) if d else base
+    for t in targets:
+        if re.search(r"[$<{]", t):
+            continue
+        if folder in cmds.makes:
+            known, dynamic = cmds.makes[folder]
+            if t not in known:
+                (rep.warn if dynamic else rep.error)("make-target-not-found", rel, ln,
+                                                     f"make target `{t}` not found in {(folder or '.')}/Makefile" + (" (it includes other makefiles or pattern rules: check by hand)" if dynamic else ""))
+        elif any(t in k for k, _ in cmds.makes.values()):
+            rep.warn("command-other-folder", rel, ln, f"`make {t}` runs in `{folder or '.'}`, which has no Makefile")
+        else:
+            rep.error("make-target-not-found", rel, ln, f"make target `{t}` not found in any Makefile")
+
+
+# --------------------------------------------------------------------------- links and anchors
+
+class Anchors:
+    def __init__(self, viewer: str) -> None:
+        self.viewer = viewer
+        self.cache: dict[Path, dict[str, set[str]]] = {}
+        self.text: dict[Path, str] = {}
+
+    def of(self, p: Path) -> dict[str, set[str]]:
+        if p not in self.cache:
+            self.text[p] = p.read_text(encoding="utf-8", errors="ignore")
+            self.cache[p] = md.anchors_by_viewer(self.text[p])
+        return self.cache[p]
+
+    def check(self, p: Path, anchor: str) -> tuple[str, list[str]]:
+        """('ok' | 'other-viewer' | 'missing', viewers where it works)."""
+        a = anchor.lower()
+        by_viewer = self.of(p)
+        ok = [v for v, s in by_viewer.items() if a in s]
+        if self.viewer in ok:
+            return "ok", ok
+        return ("other-viewer", ok) if ok else ("missing", ok)
+
+
+def docs_base(root: Path, f: Path) -> Path:
+    for parent in f.parents:
+        if parent.name == "docs" and paths.is_within(root, parent):
+            return parent
+    return root
+
+
+def resolve_target(root: Path, f: Path, target: str, viewer: str) -> tuple[Path | None, str, str]:
+    """(destination, anchor, kind): kind = 'external' | 'route' | 'self' | 'file'."""
+    if re.match(r"^[a-z][a-z0-9+.\-]*:", target, re.I) or target.startswith("//"):
+        return None, "", "external"
+    path_part, _, anchor = target.partition("#")
+    path_part = urllib.parse.unquote(path_part.split("?", 1)[0])
+    anchor = urllib.parse.unquote(anchor)
+    if anchor.startswith("/"):
+        return None, anchor, "route"   # Docsify route (#/page), not a heading anchor
+    if not path_part:
+        return f, anchor, "self"
+    if path_part.startswith("/"):
+        base = docs_base(root, f) if viewer == "docsify" else root
+        dest = base / path_part.lstrip("/")
+    else:
+        dest = f.parent / path_part
+    try:
+        dest = dest.resolve()
+    except OSError:
+        return None, anchor, "file"
+    return dest, anchor, "file"
+
+
+def links_in(line: str) -> list[str]:
+    plain = md.strip_inline_code(line)
+    out = [m.group(1) for m in LINK_RE.finditer(plain)]
+    m = REF_DEF_RE.match(plain)
+    if m:
+        out.append(m.group(1))
+    out += [m.group(1) for m in HTML_LINK_RE.finditer(plain)]
+    return [t for t in out if t]
+
+
+# --------------------------------------------------------------------------- inventories
+
+def norm_text(s: str) -> str:
+    s = re.sub(r"\*\*|__|`|\[([^\]]*)\]\([^)]*\)", lambda m: m.group(1) or "", s)
+    return re.sub(r"\s+", " ", s).strip().lower()
+
+
+def item_terms(desc: str) -> tuple[list[str], bool]:
+    """Terms the linked section should mention: explicit ones (bold, quoted, code) or significant words."""
+    explicit = re.findall(r"\*\*([^*]+)\*\*", desc) + re.findall(r"[\"“]([^\"”]+)[\"”]", desc) + re.findall(r"`([^`]+)`", desc)
+    explicit = [norm_text(t).strip(" .:…") for t in explicit if len(t.strip()) >= 2]
+    plain = re.sub(r"`[^`]*`", " ", desc)   # code (routes, identifiers) need not appear in a user-facing section
+    words = [w for w in re.findall(r"[^\W\d_]{5,}", plain.lower()) if w not in STOPWORDS]
+    return explicit + words, bool(explicit)
+
+
+def check_source(root: Path, spec: str) -> tuple[str | None, str | None]:
+    """(error, warning) for one source reference of an inventory item."""
+    spec = spec.strip()
+    m = SRC_SPEC_RE.match(spec)
+    path_s = m.group("path") if m else spec
+    if any(ch in path_s for ch in "*?[]{}") :
+        return f"source must be a concrete file, not a glob (`{spec[:60]}`)", None
+    if path_s.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:", path_s):
+        return f"source must be relative to the repository root, not absolute (`{spec[:60]}`)", None
+    p = paths.safe_join(root, path_s)
+    if p is None:
+        return f"source points outside the repository root or through a symlink (`{spec[:60]}`)", None
+    if p.is_dir():
+        return f"source must be a concrete file, not a folder (`{spec[:60]}`)", None
+    if not p.is_file():
+        return f"source file does not exist (`{spec[:60]}`)", None
+    if m and m.group("l1"):
+        try:
+            n = len(p.read_text(encoding="utf-8", errors="ignore").splitlines())
+        except OSError:
+            n = 0
+        l1, l2 = int(m.group("l1")), int(m.group("l2") or m.group("l1"))
+        if not (1 <= l1 <= l2 <= n):
+            return f"source line {l1}{'-' + str(l2) if l2 != l1 else ''} is outside `{path_s}` ({n} lines)", None
+    if m and m.group("sym"):
+        try:
+            if m.group("sym").split(".")[-1] not in p.read_text(encoding="utf-8", errors="ignore"):
+                return None, f"symbol `{m.group('sym')}` does not appear in `{path_s}` (plain-text check)"
+        except OSError:
+            pass
+    return None, None
+
+
+def check_inventories(root: Path, inventories: list[Path], doc_set: set[Path], anchors: Anchors, rep: Report) -> list[dict]:
+    coverage = []
+    for inv in inventories:
+        rel = inv.relative_to(root).as_posix()
+        text = inv.read_text(encoding="utf-8", errors="ignore")
+        n_err_before = len(rep.errors)
+        stats = {"file": rel, "total": 0, "covered": 0, "pending": 0, "excluded": 0, "not_verifiable": 0,
+                 "invalid": 0, "weak_mentions": 0}
+        ids: dict[str, int] = {}
+        seen: dict[str, int] = {}
+        fences = md.scan_fences(text)
+        for line_obj in fences.lines:
+            if line_obj.in_code:
+                continue
+            ln, line = line_obj.no, line_obj.text
+            m = ITEM_RE.match(line)
+            if not m:
+                continue
+            stats["total"] += 1
+            mark, item = m.group(1).lower(), m.group(2).strip()
+            errs_here = len(rep.errors)
+            idm = ITEM_ID_RE.match(item)
+            if idm:
+                if idm.group(1) in ids:
+                    rep.error("inventory-duplicate-id", rel, ln, f"duplicate ID {idm.group(1)} (also line {ids[idm.group(1)]})")
+                ids.setdefault(idm.group(1), ln)
+            desc, sep, rest = item.partition(" — ")
+            key = norm_text(item)
+            if key in seen:
+                rep.warn("inventory-apparent-duplicate", rel, ln, f"same text, sources and link as line {seen[key]} — merge them if they are the same thing")
+            seen.setdefault(key, ln)
+            src_part = rest.split("→")[0] if sep else ""
+            sources = re.findall(r"`([^`]+)`", src_part)
+            if not sources:
+                rep.error("inventory-no-source", rel, ln, f"item without the source file where it was found (`ruta/archivo.ext`) — {item[:90]}")
+            for s in sources:
+                err, warn = check_source(root, s)
+                if err:
+                    rep.error("inventory-bad-source", rel, ln, f"{err} — {desc[:70]}")
+                if warn:
+                    rep.warn("inventory-symbol", rel, ln, warn)
+            quoted = re.findall(r'"[^"]+"', desc)
+            if len(quoted) >= 3 or re.search(r"\(([^()]*,){2,}[^()]*\)", desc):
+                rep.warn("inventory-bundled", rel, ln, f"item bundles several things — split it (one verifiable thing per item): {desc[:90]}")
+
+            if mark == " ":
+                stats["pending"] += 1
+                rep.error("inventory-pending", rel, ln, f"inventory item not documented — {item[:100]}")
+                continue
+            if mark == "-":
+                if not re.search(r"\b(excluido|excluded)\s*:\s*\S", item, re.I):
+                    rep.error("inventory-exclusion-reason", rel, ln, f"[-] needs a reason: \"Excluido: <motivo>\" — {item[:80]}")
+                    stats["invalid"] += 1
+                elif len(rep.errors) > errs_here:
+                    stats["invalid"] += 1
+                else:
+                    stats["excluded"] += 1
+                continue
+            if mark == "?":
+                if not re.search(r"\b(no verificable|not verifiable)\s*:\s*\S", item, re.I):
+                    rep.error("inventory-unverifiable-reason", rel, ln, f"[?] needs a reason: \"No verificable: <motivo>\" — {item[:80]}")
+                stats["not_verifiable"] += 1
+                continue
+
+            link_part = rest.split("→", 1)[1] if "→" in rest else rest
+            targets = MD_LINK_IN_ITEM.findall(link_part)
+            if not targets:
+                rep.error("inventory-no-link", rel, ln, f"item marked [x] without a link to the section that documents it — {item[:100]}")
+            valid_links = []
+            for t in targets:
+                dest, anchor, kind = resolve_target(root, inv, t, anchors.viewer)
+                if kind != "file" or dest is None:
+                    rep.error("inventory-bad-link", rel, ln, f"link must point to a section of a Markdown document of the docs (got `{t or '(empty)'}`)")
+                    continue
+                if not paths.is_within(root, dest) or not dest.is_file():
+                    rep.error("inventory-bad-link", rel, ln, f"linked document does not exist → {t}")
+                    continue
+                if dest.suffix.lower() != ".md" or fnmatch(dest.name, INVENTORY_GLOB) or dest not in doc_set:
+                    rep.error("inventory-bad-link", rel, ln, f"link must point to a documentation .md file (not `{dest.name}`)")
+                    continue
+                if not anchor:
+                    rep.error("inventory-no-anchor", rel, ln, f"link points to the whole document; link the section that documents it (`{dest.name}#ancla`)")
+                    continue
+                status, ok_in = anchors.check(dest, anchor)
+                if status == "missing":
+                    rep.error("inventory-bad-anchor", rel, ln, f"anchor #{anchor} not found in {dest.name}")
+                    continue
+                if status == "other-viewer":
+                    rep.warn("anchor-viewer", rel, ln, f"anchor #{anchor} works in {', '.join(ok_in)} but not in {anchors.viewer}")
+                valid_links.append((dest, anchor))
+            if len(rep.errors) > errs_here or not valid_links:
+                stats["invalid"] += 1
+                continue
+            stats["covered"] += 1
+            terms, explicit = item_terms(desc)
+            if terms:
+                bodies = []
+                for dest, anchor in valid_links:
+                    sec = md.section_for_anchor(anchors.text.get(dest) or dest.read_text(encoding="utf-8", errors="ignore"), anchor)
+                    bodies.append(norm_text(sec.body) if sec else "")
+                body = " ".join(bodies)
+                if not any(t in body for t in terms):
+                    stats["weak_mentions"] += 1
+                    what = "the item's quoted/bold/code terms nor its significant words" if explicit else "any significant word of the item"
+                    rep.warn("inventory-weak-mention", rel, ln, f"the linked section does not mention {what} (heuristic): {desc[:80]}")
+        declared = re.search(r"Total:\s*(\d+)", text)
+        if declared and int(declared.group(1)) != stats["total"]:
+            rep.error("inventory-total", rel, None, f"header says Total: {declared.group(1)} but the list has {stats['total']} items — update it")
+        if stats["total"] == 0:
+            rep.error("inventory-empty", rel, None, "inventory has no checklist items (- [ ] …)")
+        complete = (stats["total"] > 0 and stats["pending"] == 0 and stats["not_verifiable"] == 0
+                    and stats["invalid"] == 0 and len(rep.errors) == n_err_before)
+        stats["status"] = "COMPLETE" if complete else "INCOMPLETE"
+        coverage.append(stats)
+    return coverage
+
+
+def check_layout(root: Path, rep: Report) -> None:
+    """With the numbered layout (docs/01-requisitos/…), every document lives in its folder."""
+    for docs in [root / "docs"] + [p for p in root.glob("*/docs")] + [p for p in root.glob("*/*/docs")]:
+        if not docs.is_dir() or not paths.is_within(root, docs):
+            continue
+        if not any(c.is_dir() and re.match(r"\d{2}-", c.name) for c in docs.iterdir()):
+            continue
+        for f in sorted(docs.glob("*.md")):
+            if f.name.lower() not in DOCS_ROOT_OK:
+                rep.warn("loose-document", f.relative_to(root).as_posix(), None,
+                         "loose document in docs/ — move it to its folder (docs/NN-tema/) and update the links")
+
+
+# --------------------------------------------------------------------------- bilingual
 
 def counterpart(p: Path) -> tuple[Path | None, bool]:
-    """Return (counterpart path or None, is_translation).
-
-    Convention: the original keeps the plain name (X.md) and the translation adds the
-    language suffix (X.es.md or X.en.md), whichever language the original is in.
-    """
+    """(counterpart, is_translation). The original keeps the plain name (X.md); the translation adds .es/.en."""
     m = LANG_SUFFIX.search(p.name)
     if m:
         return p.with_name(p.name[: m.start()] + ".md"), True
@@ -151,182 +575,183 @@ def counterpart(p: Path) -> tuple[Path | None, bool]:
     return None, False
 
 
-def check_inventories(root: Path, errors: list, warnings: list) -> list[str]:
-    """Inventory coverage: every item must be [x], name its source file and link to the section that documents it."""
-    report = []
-    for inv in sorted(root.rglob(INVENTORY_GLOB)):
-        if set(inv.relative_to(root).parts) & SKIP_DIRS:
+def structure(text: str) -> dict:
+    fences = md.scan_fences(text)
+    s = {"h1": 0, "h2": 0, "h3": 0, "h4": 0, "code_blocks": fences.blocks, "mermaid": fences.mermaid, "tables": 0}
+    prev_sep = False
+    for ln in fences.lines:
+        if ln.in_code:
             continue
-        rel = inv.relative_to(root).as_posix()
-        text = inv.read_text(encoding="utf-8", errors="ignore")
-        total = done = 0
-        for ln, line in enumerate(text.splitlines(), 1):
-            m = ITEM_RE.match(line)
-            if not m:
-                continue
-            total += 1
-            item = m.group(2).strip()
-            desc, _, rest = item.partition(" — ")
-            paths = re.findall(r"`([^`]+)`", rest.split("→")[0]) if rest else []
-            if not paths:
-                errors.append(f"{rel}:{ln}: item without the source file where it was found (`ruta/archivo.ext`) — {item[:90]}")
-            elif any("*" in p_ or not re.search(r"\.\w+$", p_.strip()) for p_ in paths):
-                errors.append(f"{rel}:{ln}: source must be a concrete file, not a folder or glob ({', '.join(paths)[:60]}) — {desc[:70]}")
-            quoted = re.findall(r'"[^"]+"', desc)
-            listed = re.search(r"\(([^()]*,){2,}[^()]*\)", desc)
-            if len(quoted) >= 3 or listed:
-                warnings.append(f"{rel}:{ln}: item bundles several things — split it (one verifiable thing per item): {desc[:90]}")
-            if m.group(1) == " ":
-                errors.append(f"{rel}:{ln}: inventory item not documented — {item[:100]}")
-                continue
-            links = [lm for lm in MD_LINK_RE.finditer(item) if lm.group(1) or lm.group(2)]
-            if not links:
-                errors.append(f"{rel}:{ln}: item marked [x] without a link to the section that documents it — {item[:100]}")
-                continue
-            done += 1
-        declared = re.search(r"Total:\s*(\d+)", text)
-        if declared and int(declared.group(1)) != total:
-            warnings.append(f"{rel}: header says Total: {declared.group(1)} but the list has {total} items — update it")
-        if total == 0:
-            errors.append(f"{rel}: inventory has no checklist items (- [ ] …)")
-        status = "COMPLETE" if total and done == total else "INCOMPLETE"
-        report.append(f"Coverage ({rel}): {done}/{total} items documented — {status}")
-    return report
+        m = md.HEADING_RE.match(ln.text)
+        if m and len(m.group(1)) <= 4:
+            s[f"h{len(m.group(1))}"] += 1
+        is_sep = bool(re.match(r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$", ln.text))
+        if is_sep and not prev_sep:
+            s["tables"] += 1
+        prev_sep = is_sep
+    return s
 
 
-def check_layout(root: Path, warnings: list) -> None:
-    """With the numbered layout (docs/01-requisitos/…), every document lives in its folder."""
-    for docs in [d for d in root.rglob("docs") if d.is_dir() and not set(d.relative_to(root).parts) & SKIP_DIRS]:
-        if not any(c.is_dir() and re.match(r"\d{2}-", c.name) for c in docs.iterdir()):
+# --------------------------------------------------------------------------- main
+
+def check_file(root: Path, f: Path, rel: str, text: str, ctx: dict, rep: Report) -> None:
+    fences = md.scan_fences(text)
+    if fences.unclosed:
+        rep.error("unclosed-fence", rel, fences.unclosed, "code block opened here is never closed (``` / ~~~ of the same length or longer)")
+    is_inventory = fnmatch(f.name, INVENTORY_GLOB)
+    history_doc = bool(re.search(r"(^|/)(changelog[^/]*|decisiones|adr|informes)(/|$)", rel, re.I))
+    cmds: Commands = ctx["commands"]
+    anchors: Anchors = ctx["anchors"]
+    state = {"cwd": ""}
+    prev_heading = None
+    in_block = False
+    for ln_obj in fences.lines:
+        ln, line = ln_obj.no, ln_obj.text
+        kind = security.has_secret(line)
+        if kind:
+            rep.error("possible-secret", rel, ln, f"possible real secret ({kind}) — replace it with a placeholder")
+        if ln_obj.in_code:
+            if not in_block:
+                in_block = True
+                state = {"cwd": ""}
+                prev_heading = None   # a code block counts as section content
+                continue  # the opening fence line
+            if ln_obj.fence_info in SHELL_INFO and not md.FENCE_OPEN_RE.match(line):
+                check_command_line(line, state, cmds, rep, rel, ln, lenient=False)
             continue
-        for f in sorted(docs.glob("*.md")):
-            if f.name.lower() not in DOCS_ROOT_OK:
-                warnings.append(f"{f.relative_to(root).as_posix()}: loose document in docs/ — move it to its folder (docs/NN-tema/) and update the links")
+        in_block = False
+        for span in md.inline_code_spans(line):
+            if re.match(r"^(npm|pnpm|yarn|bun|make)\s", span):
+                check_command_line(span, {"cwd": None}, cmds, rep, rel, ln, lenient=True)
+            elif not history_doc and not is_inventory and SOURCE_REF_RE.match(span) and not re.search(r"[*{}<>$ ]", span):
+                path_s = re.sub(r":\d+(-\d+)?$", "", span)
+                first = path_s.split("/")[0]
+                if (root / first).is_dir() and paths.safe_join(root, path_s) is not None and not (root / path_s).exists():
+                    rep.warn("source-ref-missing", rel, ln, f"`{span}` does not exist in the repository")
+        if TODO_RE.search(line):
+            rep.warn("todo", rel, ln, f"TODO — {line.strip()[:100]}")
+        if PENDING_RE.search(line) and not is_inventory:
+            rep.warn("pending", rel, ln, f"pendiente de confirmar — {line.strip()[:100]}")
+        if SHOT_RE.search(line):
+            rep.warn("pending-screenshot", rel, ln, f"pending screenshot — {line.strip()[:100]}")
+        m = md.HEADING_RE.match(line)
+        if m:
+            level = len(m.group(1))
+            if prev_heading and level <= prev_heading[1]:
+                rep.warn("empty-section", rel, prev_heading[0], f"empty section '{prev_heading[2]}'")
+            prev_heading = (ln, level, m.group(2))
+        elif line.strip():
+            prev_heading = None
+        for target in links_in(line):
+            dest, anchor, kind = resolve_target(root, f, target, anchors.viewer)
+            if kind in ("external", "route"):
+                continue
+            if dest is None or not dest.exists():
+                rep.error("broken-link", rel, ln, f"broken link → {target}")
+                continue
+            if not paths.is_within(root, dest):
+                rep.error("link-outside-root", rel, ln, f"link leaves the repository → {target}")
+                continue
+            if anchor and dest.suffix.lower() == ".md" and dest.is_file():
+                status, ok_in = anchors.check(dest, anchor)
+                if status == "missing":
+                    rep.error("broken-anchor", rel, ln, f"anchor #{anchor} not found in {dest.name}")
+                elif status == "other-viewer":
+                    rep.warn("anchor-viewer", rel, ln, f"anchor #{anchor} works in {', '.join(ok_in)} but not in {anchors.viewer}")
+    if ctx["bilingual"]:
+        other, is_translation = counterpart(f)
+        if other is None or not other.exists():
+            if ctx["require_pairs"]:
+                expected = other.name if other else f"{f.name[:-3]}.es.md / {f.name[:-3]}.en.md"
+                rep.error("missing-translation", rel, None, f"missing language counterpart {expected}")
+        else:
+            if not is_translation:
+                a, b = structure(text), structure(other.read_text(encoding="utf-8", errors="ignore"))
+                diffs = [f"{k}: {a[k]} vs {b[k]}" for k in a if a[k] != b[k]]
+                if diffs:
+                    rep.error("translation-structure", rel, None, f"↔ {other.name}: structure differs ({'; '.join(diffs)})")
+            if other.name not in "\n".join(text.splitlines()[:8]):
+                rep.warn("translation-switcher", rel, None, f"no language switcher linking to {other.name} in the first lines")
 
 
-def main():
+def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("root")
     ap.add_argument("--files", nargs="*", help="only check these files (paths relative to root or absolute)")
-    ap.add_argument("--bilingual", action="store_true", help="require an EN/ES pair for every document")
+    ap.add_argument("--bilingual", action="store_true", help="require an EN/ES pair for every checked document")
+    ap.add_argument("--viewer", choices=["auto", "github", "docsify", "mkdocs"], default="auto",
+                    help="how anchors are generated (default: detect mkdocs.yml / Docsify / GitHub)")
+    ap.add_argument("--json", nargs="?", const="-", metavar="PATH", help="structured output: to stdout, or to PATH")
     args = ap.parse_args()
-    sys.stdout.reconfigure(encoding="utf-8")
 
-    root = Path(args.root).resolve()
-    files = [Path(f) if Path(f).is_absolute() else root / f for f in args.files] if args.files else collect_files(root)
-    files = [f.resolve() for f in files if f.exists()]
+    root = reporting.resolve_root(args.root)
+    walker = paths.Walker(root)
+    all_files = list(walker.files())
+    doc_set = {p.resolve() for p in collect_files(root, all_files)}
+    scope_notes = []
+    if args.files is not None:
+        if not args.files:
+            raise UsageError("--files needs at least one file")
+        files = []
+        for f in args.files:
+            p = Path(f) if Path(f).is_absolute() else root / f
+            if not p.is_file():
+                raise UsageError(f"file passed with --files does not exist: {f}")
+            if not paths.is_within(root, p):
+                raise UsageError(f"file passed with --files is outside the root: {f}")
+            files.append(p.resolve())
+        scope_notes.append("--files: folder-layout check skipped (global); inventories checked only if listed")
+    else:
+        files = sorted(doc_set)
+    viewer = detect_viewer(root, all_files) if args.viewer == "auto" else args.viewer
+    rep = Report()
     if not files:
-        print("No Markdown documentation found.")
-        return 0
+        result = {"root": str(root), "viewer": viewer, "files_checked": 0, "coverage": [], "errors": [], "warnings": [],
+                  "notes": ["No Markdown documentation found: nothing was verified."], "exit_code": reporting.EXIT_FINDINGS}
+        if args.json:
+            reporting.write_json(result, args.json)
+        else:
+            print("No Markdown documentation found: nothing was verified.")
+        return reporting.EXIT_FINDINGS
 
-    bilingual = args.bilingual or any(LANG_SUFFIX.search(f.name) for f in files)
-    scripts, targets, has_pkg = project_commands(root)
-    errors, warnings = [], []
-    heading_cache: dict[Path, set[str]] = {}
-
-    def anchors(p: Path) -> set[str]:
-        if p not in heading_cache:
-            found = set()
-            for _, line, in_code in strip_code(p.read_text(encoding="utf-8", errors="ignore").splitlines()):
-                m = HEADING_RE.match(line)
-                if m and not in_code:
-                    base = slugify(m.group(2))
-                    n = 0
-                    slug = base
-                    while slug in found:
-                        n += 1
-                        slug = f"{base}-{n}"
-                    found.add(slug)
-                    if slug[:1].isdigit():
-                        found.add("_" + slug)  # Docsify prefixes anchors that start with a digit
-            for m in re.finditer(r"<a\s+(?:name|id)=\"([^\"]+)\"", p.read_text(encoding="utf-8", errors="ignore")):
-                found.add(m.group(1))
-            heading_cache[p] = found
-        return heading_cache[p]
-
+    auto_bilingual = any(LANG_SUFFIX.search(f.name) for f in files)
+    ctx = {"commands": Commands(root, all_files), "anchors": Anchors(viewer),
+           "bilingual": args.bilingual or auto_bilingual, "require_pairs": args.bilingual}
     for f in files:
-        rel = f.relative_to(root).as_posix() if f.is_relative_to(root) else str(f)
-        text = f.read_text(encoding="utf-8", errors="ignore")
-        lines = text.splitlines()
-        tagged = strip_code(lines)
+        rel = f.relative_to(root).as_posix()
+        check_file(root, f, rel, f.read_text(encoding="utf-8", errors="ignore"), ctx, rep)
 
-        fences = sum(1 for _, l, _ in tagged if FENCE_RE.match(l))
-        if fences % 2:
-            errors.append(f"{rel}: unbalanced code fence (```) — {fences} fences")
+    inventories = [f for f in files if fnmatch(f.name, INVENTORY_GLOB)]
+    coverage = check_inventories(root, inventories, doc_set, ctx["anchors"], rep)
+    if args.files is None:
+        check_layout(root, rep)
 
-        prev_heading = None
-        for ln, line, in_code in tagged:
-            if in_code:
-                for m in CMD_RE.finditer(line):
-                    script, target = m.group(1), m.group(2)
-                    if script and has_pkg and script not in scripts:
-                        errors.append(f"{rel}:{ln}: script `{script}` not found in any package.json")
-                    if target and targets and target not in targets:
-                        errors.append(f"{rel}:{ln}: make target `{target}` not found in Makefile")
-            for rx in SECRET_RES:
-                if rx.search(line):
-                    errors.append(f"{rel}:{ln}: possible real secret — replace with a placeholder")
-                    break
-            if in_code:
-                prev_heading = None  # a code block counts as section content
-                continue
-            if TODO_RE.search(line):
-                warnings.append(f"{rel}:{ln}: TODO — {line.strip()[:100]}")
-            if PENDING_RE.search(line) and f.name != INVENTORY_NAME:
-                warnings.append(f"{rel}:{ln}: pendiente de confirmar — {line.strip()[:100]}")
-            if SHOT_RE.search(line):
-                warnings.append(f"{rel}:{ln}: pending screenshot — {line.strip()[:100]}")
-            m = HEADING_RE.match(line)
-            if m:
-                level = len(m.group(1))
-                if prev_heading and level <= prev_heading[1]:
-                    warnings.append(f"{rel}:{prev_heading[0]}: empty section '{prev_heading[2]}'")
-                prev_heading = (ln, level, m.group(2))
-            elif line.strip():
-                prev_heading = None
-            for m in LINK_RE.finditer(line):
-                target = m.group(1)
-                if re.match(r"^[a-z][a-z0-9+.\-]*:", target, re.I) or target.startswith("//"):
-                    continue
-                path_part, _, anchor = target.partition("#")
-                dest = f if not path_part else (f.parent / path_part.replace("%20", " ")).resolve()
-                if path_part and not dest.exists():
-                    errors.append(f"{rel}:{ln}: broken link → {target}")
-                    continue
-                if anchor.startswith("/"):
-                    continue  # Docsify route (#/page), not a heading anchor
-                if anchor and dest.suffix.lower() == ".md" and dest.is_file():
-                    if anchor.lower() not in anchors(dest):
-                        errors.append(f"{rel}:{ln}: anchor #{anchor} not found in {dest.name}")
+    code = reporting.EXIT_FINDINGS if rep.errors else reporting.EXIT_OK
+    if args.json:
+        reporting.write_json({"root": str(root), "viewer": viewer, "files_checked": len(files), "coverage": coverage,
+                              "errors": rep.errors, "warnings": rep.warnings, "notes": scope_notes,
+                              "skipped": walker.skipped_summary(), "exit_code": code}, args.json)
+        if args.json != "-":
+            print(f"{len(rep.errors)} error(s), {len(rep.warnings)} warning(s) — JSON written to {args.json}")
+        return code
 
-        if bilingual:
-            other, is_translation = counterpart(f)
-            if other is None or not other.exists():
-                expected = other.name if other else f"{f.name[:-3]}.es.md / {f.name[:-3]}.en.md"
-                (errors if args.bilingual else warnings).append(f"{rel}: missing language counterpart {expected}")
-            else:
-                if not is_translation:
-                    a, b = structure(text), structure(other.read_text(encoding="utf-8", errors="ignore"))
-                    diffs = [f"{k}: {a[k]} vs {b[k]}" for k in a if a[k] != b[k]]
-                    if diffs:
-                        errors.append(f"{rel} ↔ {other.name}: structure differs ({'; '.join(diffs)})")
-                head = "\n".join(lines[:8])
-                if other.name not in head:
-                    warnings.append(f"{rel}: no language switcher linking to {other.name} in the first lines")
-
-    coverage = check_inventories(root, errors, warnings)
-    check_layout(root, warnings)
-
-    print(f"Checked {len(files)} file(s) in {root}")
-    for line in coverage:
-        print(line)
-    for e in errors:
-        print(f"ERROR   {e}")
-    for w in warnings:
-        print(f"WARN    {w}")
-    print(f"\n{len(errors)} error(s), {len(warnings)} warning(s)")
-    return 1 if errors else 0
+    print(f"Checked {len(files)} file(s) in {root} (anchors: {viewer})")
+    for n in scope_notes:
+        print(f"Note: {n}")
+    for c in coverage:
+        print(f"Coverage ({c['file']}): {c['covered']}/{c['total']} items documented — {c['status']}"
+              f" [pending {c['pending']} · excluded {c['excluded']} · not verifiable {c['not_verifiable']}"
+              f" · invalid {c['invalid']} · weak mentions {c['weak_mentions']}]")
+    if coverage:
+        print("  (structural coverage: markers, sources and links. It does not prove the sections explain each item,"
+              " nor that the inventory lists everything.)")
+    for e in rep.errors:
+        print(f"ERROR   {fmt(e)}")
+    for w in rep.warnings:
+        print(f"WARN    {fmt(w)}")
+    print(f"\n{len(rep.errors)} error(s), {len(rep.warnings)} warning(s)")
+    return code
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(reporting.run(main))

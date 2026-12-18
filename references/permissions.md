@@ -26,7 +26,7 @@ Guarda el inventario en `docs/09-seguridad/.inventario-permisos.md` con el mismo
 Construido desde el código el <AAAA-MM-DD> (versión `<versión>`). Total: <N> controles.
 
 ## Servidor
-- [x] Informar avance: el ADC no puede — `apps/api/src/servicios/proyectos.ts` → [Avance](MATRIZ-DE-ROLES-Y-PERMISOS.md#2-matriz)
+- [x] Informar avance: el ADC no puede — `apps/api/src/servicios/proyectos.ts:118` → [Avance](MATRIZ-DE-ROLES-Y-PERMISOS.md#2-matriz)
 - [x] Solo el administrador ve la bitácora — `apps/api/src/auth/guardia.ts`, `apps/api/src/rutas/bitacora.ts` → [Cuentas](MATRIZ-DE-ROLES-Y-PERMISOS.md#2-matriz)
 
 ## Base de datos
@@ -89,7 +89,7 @@ uno mismo, bloqueos por estado del registro.>
 
 ## Paso 3: verificación
 
-1. Corre `check_docs.py`. Verifica el inventario igual que el del manual: es **ERROR** cada control sin `[x]`, sin archivo concreto o sin enlace.
+1. Corre `check_docs.py`. Verifica el inventario igual que el del manual (`user-manual.md` § Paso 3): es **ERROR** cada control sin `[x]`, con una fuente que no existe o no es un archivo concreto, sin enlace a una sección que exista, con ID repetido o con un `Total:` que no cuadra. Un control que se decidió no documentar va `[-]` con "Excluido: motivo"; uno que no se pudo comprobar (por ejemplo, una regla que vive en otro sistema), `[?]` con "No verificable: motivo". Ambos dejan el inventario `INCOMPLETE` y se informan.
 2. Cada fila de la matriz tiene al menos un control en el inventario. Una fila sin control es una afirmación sin evidencia: verifícala o pregúntala.
 3. Contrasta la matriz con las pruebas: si hay pruebas por rol (por ejemplo, `rutas.test.ts` recorre los roles), cada ✅ y ❌ debería coincidir con ellas. Una diferencia es un hallazgo para el resumen final.
 4. Si existe el manual de usuario, sus tablas de "qué puede hacer cada rol" coinciden con la matriz.

@@ -14,9 +14,9 @@ Si el proyecto ya tiene una especificación generada (OpenAPI/Swagger, GraphQL s
 
 ## API HTTP
 
-Encuentra las rutas en los routers/controladores (Express `router.get`, FastAPI `@app.get`, Flask `@route`, Spring `@GetMapping`, ASP.NET `[HttpGet]`, Laravel `Route::`, etc.). Agrupa por recurso. Para cada endpoint:
+Encuentra las rutas en los routers/controladores (Express `router.get`, FastAPI `@app.get`, Flask `@route`, Spring `@GetMapping`, ASP.NET `[HttpGet]`, Laravel `Route::`, etc.). Agrupa por recurso. Para cada endpoint (el bloque exterior usa cuatro acentos graves porque contiene otros bloques):
 
-```markdown
+````markdown
 ### `POST /api/users`
 
 Crea un usuario.
@@ -43,7 +43,7 @@ curl -X POST http://localhost:3000/api/users \
   -H "Content-Type: application/json" \
   -d '{"email":"ana@example.com"}'
 ```
-```
+````
 
 Saca los tipos y validaciones de los schemas/DTOs (Zod, Joi, Pydantic, class-validator…), los códigos de estado del código del handler y el mecanismo de auth de los middlewares/decoradores aplicados.
 

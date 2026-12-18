@@ -14,6 +14,8 @@ El objetivo es documentar la **interfaz** y el **porqué**, no narrar el código
 
 - No comentes lo obvio (`// incrementa i`).
 - No cambies lógica, nombres, formato ni orden del código: solo agrega o corrige comentarios. Si ves un bug, menciónalo en el resumen final en vez de arreglarlo.
+- **Cuidado con los comentarios que el compilador o las herramientas leen,** porque cambiarlos cambia el comportamiento: directivas (`// @ts-ignore`, `// eslint-disable-next-line`, `# type: ignore`, `# noqa`, `//go:build`, `#pragma`, `// prettier-ignore`), anotaciones de cobertura (`/* istanbul ignore */`, `# pragma: no cover`), *shebangs* y declaraciones de codificación, comentarios condicionales de HTML y docstrings que se ejecutan (*doctests* de Python, ejemplos de Rust en `///` que corren como pruebas). No los agregues, borres ni muevas; si escribes un ejemplo en un docstring que se ejecuta, debe funcionar.
+- **No insertes un comentario entre una directiva y la línea a la que aplica:** `// eslint-disable-next-line` deja de cubrir la línea correcta.
 - No borres comentarios existentes salvo que sean falsos; en ese caso corrígelos.
 - No dupliques información que ya expresan los tipos (en TypeScript no hace falta `{string}` en JSDoc si el parámetro ya está tipado).
 
@@ -34,3 +36,10 @@ Respeta el estilo que el proyecto ya use. Si no hay ninguno:
 ## Alcance
 
 En proyectos grandes, empieza por los módulos centrales y la API pública. Si documentar todo implicaría tocar cientos de archivos, documenta lo prioritario y en el resumen indica qué quedó pendiente, o pregunta al usuario antes de seguir.
+
+## Verificación
+
+- **El diff contiene solo comentarios.** Revísalo completo (`git diff`): ninguna línea de código cambió, ni siquiera espacios o formato. Si el proyecto tiene formateador, no lo corras sobre archivos enteros.
+- Si el proyecto tiene lint o comprobación de tipos y su ejecución está autorizada, córrelos y compara con el resultado anterior al cambio: no deben aparecer errores nuevos.
+- Cada comentario nuevo describe lo que el código hace hoy. Un comentario que no coincide con el código es peor que ninguno.
+- En el resumen final: cuántos archivos y símbolos se comentaron, y qué quedó sin comentar.

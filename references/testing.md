@@ -21,6 +21,14 @@
 | Entornos y datos de prueba | fuentes en memoria, fixtures, seeds, bases de prueba, sistemas externos simulados |
 | Trazabilidad | requisitos del SRS y archivos de prueba (busca el servicio, la ruta o el mensaje en los tests) |
 
+### Plan e informe tienen distinta evidencia
+
+Ver `evidence.md`:
+- **El plan es *Observado*:** lista las pruebas que existen, lo que dicen verificar sus `describe` e `it`, la cobertura mínima configurada y los workflows que las corren. Que una prueba exista no dice que pase; que el CI tenga un paso `npm test` no dice que esté en verde.
+- **El informe es *Verificado*:** solo con números de una ejecución real, con fecha, commit y comando.
+- **Los criterios de aceptación y las pruebas manuales** son *Confirmado* si el desarrollador los dio. Las pruebas que recomiendas y no existen son *Propuesto*: van en una sección aparte del plan, nunca en el inventario del §4.
+- **En la trazabilidad del plan,** "cubierto por `horas.test.ts`" significa que existe una prueba, no que pase.
+
 ## Plan de pruebas: estructura
 
 ```markdown

@@ -7,7 +7,8 @@ Estas reglas salen de la documentación que el usuario ya escribe a mano (por ej
 - **Se documenta desde la fuente, nunca de memoria.** Cada ruta, campo, mensaje, comando, variable y tabla debe existir en el código. Un manual que describe un botón que no existe le hace perder tiempo a quien lo lee y le quita confianza al resto del documento.
 - **Se explica el porqué, no solo el qué.** Las secciones más valiosas son "Stack y por qué", "Piezas no obvias (y por qué son así)", "Descartado". Alguien que mantiene el sistema dentro de un año necesita saber qué no tocar y por qué.
 - **Se escribe para diagnosticar.** Cada documento técnico debe ayudar a encontrar la causa de un problema: mensaje que ve el usuario → causa → dónde está la regla en el código → cómo se resuelve.
-- **Lo que no se puede saber del código se le pregunta al desarrollador** (ver `SKILL.md`, paso 5), por ejemplo la URL de producción, el contacto de soporte o la política de respaldos acordada con el cliente. Nunca se rellena con algo plausible. Solo si el desarrollador no lo sabe queda marcado: `TODO: <qué falta y quién lo sabe>` en los documentos técnicos y `> ⚠️ Pendiente de confirmar: …` en el manual de usuario.
+- **Lo que no se puede saber del código se le pregunta al desarrollador** (`SKILL.md` § 3.5), por ejemplo la URL de producción, el contacto de soporte o la política de respaldos acordada con el cliente. Nunca se rellena con algo plausible. Solo si el desarrollador no lo sabe queda marcado, siempre con responsable: `TODO: <qué falta> — responde: <rol>` en los documentos técnicos y `> ⚠️ Pendiente de confirmar: <qué falta> (responde: <rol>)` en el manual de usuario.
+- **Cada afirmación tiene su nivel de evidencia** (*Verificado*, *Observado*, *Confirmado*, *No verificable*…), con la convención de `evidence.md`. Que algo exista en el código no dice que funcione.
 - **Nada de secretos.** Ni valores de `.env`, ni claves, ni tokens, ni datos personales reales sacados de seeds o fixtures. En los ejemplos se usan placeholders (`<tu-api-key>`, `ana@example.com`).
 
 ## Forma
@@ -23,7 +24,7 @@ Estas reglas salen de la documentación que el usuario ya escribe a mano (por ej
 - **Índice numerado** con enlaces a cada sección `##` en documentos de más de ~150 líneas.
 - **Secciones numeradas** en manuales (`## 1. Introducción`, `### 2.1. Iniciar sesión`). Los documentos cortos de referencia (arquitectura, seguridad, operación) pueden ir sin numerar.
 - **Referencias cruzadas** con `§`: `ver [§12.5](#_125-usuarios-solo-administrador)`. Usa el formato de ancla del visor que use el proyecto (ver "Anclas" abajo).
-- **Negrita** = texto exacto de la interfaz (botón, campo, menú, pestaña). `Monoespaciada` = valores literales, rutas de URL (`/login`), archivos, comandos, columnas, variables.
+- **Negrita** = texto exacto de la interfaz (botón, campo, menú, pestaña), y nada más: `check_ui_texts.py` comprueba cada negrita contra el código. Las rutas de menú se escriben con `›` (**Ajustes › Usuarios**). No cuentan como etiqueta los títulos, la negrita de entrada que termina en `:` (**Nota:**), una línea entera en negrita ni una frase que termina en `.`, `?` o `!`. `Monoespaciada` = valores literales, datos de ejemplo, términos de otros sistemas, rutas de URL (`/login`), archivos, comandos, columnas, variables.
 - **Notas y advertencias** como cita: `> **Nota:** …`, `> **Importante:** …`. La advertencia va *antes* del paso al que se refiere, no después.
 - **Tablas** para todo lo que se consulta (roles, campos, variables, errores, endpoints). Prosa para lo que se lee de corrido (explicaciones, el porqué).
 - **Diagramas**: Mermaid o diagramas de texto simples (``` con flechas `──►`), lo que ya use el proyecto. Máximo ~12 nodos por diagrama.
@@ -67,6 +68,7 @@ docs/
 │   └── ESPECIFICACION-DE-REQUISITOS.md
 ├── 02-arquitectura/
 │   ├── DOCUMENTO-DE-ARQUITECTURA.md
+│   ├── INTEGRACIONES.md          si hay sistemas externos (o integraciones/<sistema>.md si son muchos)
 │   └── decisiones/               ADR: NNNN-titulo-en-kebab.md, README.md (índice), plantilla.md
 ├── 03-datos/
 │   └── MODELO-Y-DICCIONARIO-DE-DATOS.md
@@ -75,22 +77,28 @@ docs/
 ├── 05-desarrollo/
 │   └── GUIA-DE-DESARROLLO.md
 ├── 06-despliegue/
-│   └── GUIA-DE-DESPLIEGUE.md
+│   ├── GUIA-DE-DESPLIEGUE.md     servidores y entornos
+│   └── GUIA-DE-PUBLICACION.md    versiones: instaladores, tiendas, paquetes, firma
 ├── 07-operacion/
 │   ├── MANUAL-DE-ADMINISTRACION-Y-OPERACION.md
-│   └── PLAN-DE-RESPALDOS-Y-RECUPERACION.md
+│   ├── PLAN-DE-RESPALDOS-Y-RECUPERACION.md
+│   └── SOLUCION-DE-PROBLEMAS.md  si hay problemas recurrentes
 ├── 08-pruebas/
 │   ├── PLAN-DE-PRUEBAS.md
 │   └── informes/                 AAAA-MM-DD-<versión>.md, uno por ejecución
 ├── 09-seguridad/
 │   ├── MATRIZ-DE-ROLES-Y-PERMISOS.md
 │   ├── .inventario-permisos.md
-│   └── SEGURIDAD.md              solo si se pide
+│   ├── SEGURIDAD.md              si se pide o hay autenticación, datos sensibles o superficie expuesta
+│   └── PRIVACIDAD-Y-DATOS-PERSONALES.md   si trata datos personales
 └── 10-usuario/
     ├── MANUAL-DE-USUARIO.md
     ├── .inventario-manual.md
+    ├── .triaje-textos-ui.md      textos revisados a mano por check_ui_texts.py
     └── img/                      capturas: NN-nombre.png
 ```
+
+En la raíz, además: `CONTRIBUTING.md` si el proyecto acepta contribuciones (`contributing.md`) y `SECURITY.md` solo si el repositorio es público (`security.md`). En `docs/`, el manifiesto `.manifiesto-docs.json` para detectar documentos desactualizados (`maintenance.md`).
 
 Reglas:
 - **Los números son fijos por tema**, aunque falten carpetas: un proyecto sin API no tiene `04-api/`, y las demás no se renumeran. Así un enlace o una costumbre ("la operación está en 07") sirve en todos los proyectos.
@@ -105,7 +113,7 @@ Mover documentos rompe enlaces: en `CLAUDE.md` (`@docs/arquitectura.md`), en el 
 
 1. Arma la propuesta: una tabla `Archivo actual → Ubicación nueva`, con cada referencia que habría que actualizar (búscalas con `grep` en todo el repositorio, no solo en `docs/`).
 2. Pregunta al desarrollador si se reorganiza.
-3. **Si acepta:** mueve con `git mv` (conserva el historial), actualiza todas las referencias, ajusta el `_sidebar.md` o el `mkdocs.yml` y corre `check_docs.py`. Conserva el nombre en minúsculas si el proyecto lo usa (`arquitectura.md` no tiene por qué pasar a mayúsculas): lo que cambia es la carpeta.
+3. **Si acepta:** sigue `workflows.md` § REORGANIZE: mueve con `git mv`, en un commit sin otros cambios en esos archivos (Git no registra renombres: los deduce por similitud de contenido, así que mover sin editar facilita que `git log --follow` siga el historial, sin garantizarlo), actualiza todas las referencias, ajusta el `_sidebar.md` o el `mkdocs.yml` y corre `check_docs.py`. Conserva el nombre en minúsculas si el proyecto lo usa (`arquitectura.md` no tiene por qué pasar a mayúsculas): lo que cambia es la carpeta.
 4. **Si no acepta:** sigue la estructura existente y pon los documentos nuevos con su misma convención.
 
 ## Anclas
@@ -113,5 +121,7 @@ Mover documentos rompe enlaces: en `CLAUDE.md` (`@docs/arquitectura.md`), en el 
 Cada visor genera las anclas de los títulos de forma distinta. Detecta cuál usa el proyecto antes de escribir enlaces internos:
 
 - **GitHub / GitLab / VS Code** (por defecto): minúsculas, sin puntuación, espacios → `-`. `### 2.1. Iniciar sesión` → `#21-iniciar-sesión`.
-- **Docsify** (hay `docs/index.html` con `docsify`, o `_sidebar.md`): igual, pero si empieza con número se antepone `_`: `#_21-iniciar-sesión`. Si existe `_sidebar.md`, agrega ahí cada documento nuevo. Con documentos en carpetas, Docsify necesita `relativePath: true` en su configuración (`window.$docsify` en `docs/index.html`); sin eso resuelve los enlaces desde la raíz y los relativos se rompen. Si falta, agrégalo y dilo en el resumen.
-- **MkDocs** (`mkdocs.yml`): agrega el documento a `nav:`.
+- **Docsify** (hay `docs/index.html` con `docsify`, o `_sidebar.md`): quita la puntuación, junta los guiones repetidos y, si empieza con número, antepone `_`: `#_21-iniciar-sesión`; `## Editar / borrar` → `#editar-borrar` (en GitHub, `#editar--borrar`). Si existe `_sidebar.md`, agrega ahí cada documento nuevo. Con documentos en carpetas, Docsify necesita `relativePath: true` en su configuración (`window.$docsify` en `docs/index.html`); sin eso resuelve los enlaces desde la raíz y los relativos se rompen. Si falta, agrégalo y dilo en el resumen.
+- **MkDocs** (`mkdocs.yml`): quita tildes y puntuación (`#21-iniciar-sesion`); agrega el documento a `nav:`.
+
+`check_docs.py` detecta el visor (o se indica con `--viewer`) y valida cada ancla con sus reglas: un ancla que solo sirve en otro visor es aviso; una que no sirve en ninguno, error.

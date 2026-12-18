@@ -8,7 +8,7 @@ Lo que viene después del despliegue tiene su propio documento: la operación di
 
 ## De dónde sale cada dato
 
-Lo que este documento necesita y casi nunca está en el código: el servidor y el dominio de producción, los entornos que existen (pruebas, producción) y quién tiene los accesos. Pregúntalo al inicio (`SKILL.md`, paso 5).
+Lo que este documento necesita y casi nunca está en el código: el servidor y el dominio de producción, los entornos que existen (pruebas, producción) y quién tiene los accesos. Pregúntalo al inicio (`SKILL.md` § 3.5).
 
 | Necesitas | Búscalo en |
 |---|---|
@@ -75,6 +75,14 @@ ocupado, certificado, imagen que no arranca, healthcheck que falla.>
 - **Indica en qué máquina y directorio se ejecuta cada comando** cuando no es obvio: el servidor o tu equipo, la raíz o `apps/api`.
 - **Los ejemplos de variables usan placeholders,** nunca valores reales.
 - **Una migración que no se puede revertir se advierte antes del paso,** no después.
+- **Separa lo configurado de lo comprobado** (`evidence.md`):
+  - **Observado:** lo que está en el repositorio: el `Dockerfile`, el `compose.yml`, el workflow de CI, el `healthcheck`. No prueba que el servidor de producción use esa versión de los archivos.
+  - **Verificado:** un despliegue o una vuelta atrás que se ejecutó y quedó registrado (el log del CI, la fecha y el resultado).
+  - **Confirmado:** el servidor, el dominio, los entornos, quién despliega y la ventana de mantenimiento, según el desarrollador o TI.
+  - **No verificable:** lo que depende de accesos que no tienes (el firewall, el proxy del servidor, el gestor de secretos). Dilo, con quién lo sabe.
+  - **Propuesto:** lo que recomiendas y no existe (un entorno de pruebas, un rollback automático).
+  
+  Un procedimiento de "Volver a la versión anterior" que nunca se probó se escribe igual, pero lo dice: "Procedimiento no probado todavía".
 
 ## Verificación
 

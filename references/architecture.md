@@ -95,6 +95,14 @@ Omite las secciones que no apliquen y dilo en el resumen final. En un proyecto p
 - **El "por qué" sale de una fuente:** una ADR, el README, un comentario o el desarrollador. Si lo infieres del código, pregúntalo antes de escribirlo.
 - **Los atributos de calidad se describen como escenarios verificables,** no como adjetivos ("es escalable" no dice nada).
 - **La deuda técnica se escribe sin juicio:** qué es, dónde está y qué costaría. El documento lo lee también quien la dejó.
+- **Cada afirmación dice qué tan comprobada está** (`evidence.md`). En este documento:
+  - **Observado:** lo que está en el código o la configuración del repositorio: los contenedores de `compose.yml`, un límite de tamaño de cuerpo, un `healthcheck`. Que el archivo exista no dice que producción lo use así.
+  - **Verificado:** lo comprobado con una ejecución registrada: un test de arquitectura que pasa en el informe de pruebas, una medición de carga.
+  - **Confirmado:** los objetivos acordados ("responder en menos de 2 s con 50 usuarios") y el porqué de las decisiones sin ADR.
+  - **No verificable:** lo que depende de infraestructura sin acceso (la red real, el proveedor de nube). Se dice, con quién podría responderlo.
+  - **Propuesto:** las mejoras y mitigaciones que sugieres. Van en §11, nunca en la descripción del sistema.
+  
+  En §10 (atributos de calidad) agrega la columna `Evidencia`: un escenario con solo configuración es Observado, no "cumplido".
 
 ## Diagramas
 

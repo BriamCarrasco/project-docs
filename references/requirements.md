@@ -8,12 +8,19 @@ La estructura sigue ISO/IEC/IEEE 29148 (la sucesora de IEEE 830), adaptada a un 
 
 ## Un SRS escrito desde el código
 
-Lo normal es escribir el SRS antes de programar. Aquí casi siempre se **reconstruye** desde un sistema que ya funciona. Eso cambia cuatro cosas:
+Lo normal es escribir el SRS antes de programar. Aquí casi siempre se **reconstruye** desde un sistema que ya funciona. Eso obliga a separar tres cosas que en un SRS normal coinciden:
 
-- **Lo que el código hace es un requisito con estado "Implementado".** Lo que está en un plan, un issue, una ADR propuesta o un `TODO` del código es "Planificado", en su propia sección. Nunca se mezcla con lo implementado.
-- **El código dice qué hace el sistema, no por qué ni con qué prioridad.** Los objetivos de negocio, los interesados y las prioridades se le preguntan al desarrollador (`SKILL.md`, paso 5).
-- **Un requisito previo que no coincide con el código no se resuelve eligiendo uno.** Pregúntalo: puede ser un bug o un cambio de alcance que nadie anotó.
-- **La cabecera dice que el documento está reconstruido** y desde qué fuentes.
+- **Especificación deseada:** lo que alguien con autoridad decidió que el sistema debe hacer (un requisito previo, un contrato, el desarrollador o el área usuaria).
+- **Comportamiento observado:** lo que el código hace hoy. Es evidencia *Observado* (`evidence.md`), no un requisito aprobado.
+- **Contradicciones:** donde las dos anteriores no coinciden, o donde el comportamiento parece un bug.
+
+Y cambia cinco reglas:
+
+- **Lo que el código hace se escribe como requisito con estado "Implementado" y evidencia "Observado"**, con su fuente. Si el desarrollador lo confirma como deseado, la evidencia pasa a "Confirmado"; si una prueba ejecutada lo comprueba, a "Verificado".
+- **Lo que está en un plan, un issue, una ADR propuesta o un `TODO` del código es "Planificado"**, en su propia sección. Nunca se mezcla con lo implementado.
+- **Un bug no se convierte en requisito.** Un comportamiento que parece un error (una validación que solo existe en la pantalla, un mensaje que contradice la regla, dos rutas que hacen lo mismo distinto) va a §9 "Contradicciones y comportamientos en revisión", con estado "En revisión", y se pregunta. Un requisito previo que no coincide con el código tampoco se resuelve eligiendo uno: va ahí mismo.
+- **El código dice qué hace el sistema, no por qué ni con qué prioridad.** Los objetivos de negocio, los interesados y las prioridades se le preguntan al desarrollador (`SKILL.md` § 3.5).
+- **La cabecera dice que el documento está reconstruido**, desde qué fuentes, y que la evidencia de cada requisito sigue `evidence.md`.
 
 ## De dónde sale cada dato
 
@@ -41,6 +48,7 @@ Lo normal es escribir el SRS antes de programar. Aquí casi siempre se **reconst
 - **Cada requisito es verificable.** El criterio de aceptación usa los valores reales del código (12 horas, 10 caracteres, 1 MB) y nombra el archivo de donde salen.
 - **Sin palabras vagas:** rápido, fácil, intuitivo, amigable, robusto, seguro, adecuado, flexible. Si no hay una medida, no es un requisito todavía: pregúntala.
 - **La prioridad** (MoSCoW: debe, debería, podría, no por ahora) va solo si el desarrollador la da. Si no, omite la columna.
+- **Cada requisito lleva estado y evidencia por separado** (`evidence.md`): el estado dice si existe (Implementado, Planificado, Retirado, En revisión); la evidencia, cómo se sabe (Verificado, Observado, Confirmado, No verificable). Lo *Inferido* se pregunta antes de entregar.
 
 ## Estructura
 
@@ -50,7 +58,9 @@ Lo normal es escribir el SRS antes de programar. Aquí casi siempre se **reconst
 **Versión documentada:** `<versión>` · **Fecha:** <AAAA-MM-DD>
 
 Reconstruida desde el código de la versión `<versión>` y desde <documentos fuente>. Los requisitos marcados
-"Implementado" describen lo que el sistema hace hoy; los "Planificados" están en §8.
+"Implementado" describen lo que el sistema hace hoy; los "Planificados" están en §8 y las contradicciones en §9.
+Cada requisito indica su evidencia: Observado (está en el código), Confirmado (lo validó <rol>) o Verificado
+(una prueba ejecutada lo comprueba, con su informe).
 
 ## Índice
 
@@ -80,6 +90,7 @@ Reconstruida desde el código de la versión `<versión>` y desde <documentos fu
 
 #### RF-HOR-03. Copiar la cuadrilla del día anterior
 **Estado:** Implementado · **Roles:** Supervisor, ICO, Administrador
+**Evidencia:** Confirmado (responsable del sistema, 2026-12-17); Observado en el código
 El sistema debe copiar al día elegido todas las líneas de horas del último día anterior con registros.
 **Criterios de aceptación:**
 - Copia todas las líneas o ninguna: si una falla, no queda ninguna.
@@ -88,7 +99,7 @@ El sistema debe copiar al día elegido todas las líneas de horas del último d�
 **Manual:** [§4.3.4](../10-usuario/MANUAL-DE-USUARIO.md#434-copiar-la-cuadrilla)
 
 ## 4. Reglas de negocio (RN)
-<Tabla ID | Regla (condición exacta) | Dónde se hace cumplir (servidor, base de datos, pantalla) | Origen.>
+<Tabla ID | Regla (condición exacta) | Dónde se hace cumplir (servidor, base de datos, pantalla) | Origen | Evidencia.>
 
 ## 5. Requisitos de datos
 <Entidades principales (enlace al modelo de datos), datos personales que se guardan, retención y borrado.>
@@ -101,15 +112,23 @@ El sistema debe copiar al día elegido todas las líneas de horas del último d�
 
 ## 7. Requisitos no funcionales (RNF)
 <Por categoría de ISO/IEC 25010: rendimiento, seguridad, disponibilidad, usabilidad y accesibilidad, compatibilidad,
-mantenibilidad, portabilidad. Tabla ID | Requisito con su medida | Cómo se verifica | Origen.>
+mantenibilidad, portabilidad. Tabla ID | Requisito con su medida | Cómo se verifica | Origen | Evidencia. Un límite
+configurado en el código es Observado; un objetivo acordado ("disponible de 8 a 20") es Confirmado; una medición
+registrada es Verificado.>
 
 ## 8. Requisitos planificados
-<Tabla ID | Descripción | Fase o fecha | Origen (plan, issue, ADR). No tienen criterios de aceptación hasta que se implementen.>
+<Tabla ID | Descripción | Fase o fecha | Origen (plan, issue, ADR) | Criterios de aceptación. Los criterios van solo si
+la fuente los define; si no, "Sin definir". Nunca afirmes que algo planificado ya existe.>
 
-## 9. Matriz de trazabilidad
-<Tabla ID | Código | Manual | Pruebas | Estado. Una fila por requisito implementado.>
+## 9. Contradicciones y comportamientos en revisión
+<Tabla ID | Qué hace el código (Observado, con archivo) | Qué dice la otra fuente o por qué parece un bug | Pregunta al
+responsable | Resolución. Mientras no se resuelva, el comportamiento no se cita como requisito aprobado. Al
+resolverse, la fila pasa a §3–§7 (con evidencia Confirmado) o queda como bug reportado.>
 
-## 10. Historial del documento
+## 10. Matriz de trazabilidad
+<Tabla ID | Código | Manual | Pruebas | Estado | Evidencia. Una fila por requisito implementado.>
+
+## 11. Historial del documento
 ```
 
 En un sistema con muchos requisitos parecidos, un módulo puede ir en tabla (`ID | Requisito | Criterio de aceptación | Roles | Origen`) en vez de un bloque por requisito. Usa un solo formato por módulo.
@@ -121,13 +140,17 @@ Es lo que convierte el SRS en una herramienta: muestra qué requisitos no tienen
 - **Código:** el archivo donde se hace cumplir, con preferencia por el servidor.
 - **Manual:** el enlace a la sección del manual de usuario, si el requisito lo ve una persona.
 - **Pruebas:** el archivo de prueba que lo verifica. Búscalo por el nombre del servicio, la ruta o el mensaje de error en los tests. Si no hay ninguna, escribe **"Sin prueba"**: es un hallazgo que va al resumen final, no un hueco que se esconde.
+- **Una prueba que existe no es una prueba que pasa.** Si solo encontraste el archivo, la evidencia es *Observado* ("existe prueba"). Es *Verificado* solo si hay un informe de ejecución (`08-pruebas/informes/`) donde esa prueba pasa: cítalo. No inventes pruebas ni porcentajes de cobertura.
+- **Los identificadores no cambian** al actualizar el documento: una fila de la matriz sigue a su requisito aunque cambie de sección.
 
 ## Verificación
 
 1. **Cobertura:** recorre el inventario del manual (o las pantallas y rutas del inventario técnico) y confirma que cada funcionalidad cae en algún `RF`. Informa en el resumen: "N requisitos; cubren X de Y funcionalidades del inventario".
 2. **Valores:** cada número de un criterio de aceptación se comprueba contra su constante en el código.
 3. **Planificado separado:** ningún requisito de §3 a §7 describe algo que el código no hace.
-4. Corre `check_docs.py`.
+4. **Evidencia:** cada requisito de §3 a §7 tiene estado y evidencia, y ninguno queda como *Inferido*. Ningún bug ni contradicción está en §3–§7 sin pasar por §9.
+5. **Pruebas sin inventar:** cada prueba de la matriz existe en el repositorio; cada "Verificado" cita su informe.
+6. Corre `check_docs.py`.
 
 ## Qué preguntarle al desarrollador
 
@@ -137,3 +160,4 @@ Es lo que convierte el SRS en una herramienta: muestra qué requisitos no tienen
 - Los requisitos no funcionales sin fuente en el código: disponibilidad esperada, usuarios simultáneos, tiempo de respuesta aceptable, horario de uso.
 - La normativa aplicable, por ejemplo la ley de protección de datos personales.
 - Qué del plan entra en el alcance de esta versión.
+- Cada fila de §9: si el comportamiento observado es el deseado o es un bug.

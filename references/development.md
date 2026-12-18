@@ -2,7 +2,11 @@
 
 **Para quién:** quien llega a programar en el proyecto: un desarrollador nuevo, un proveedor que lo recibe o el propio autor dentro de un año.
 **Objetivo:** que en el primer día levante el proyecto en su equipo, entienda cómo se trabaja y haga un cambio correcto que pase todas las revisiones, sin preguntarle a nadie.
-**Archivo:** `docs/05-desarrollo/GUIA-DE-DESARROLLO.md`. Si el proyecto tiene `CONTRIBUTING.md` en la raíz, déjalo como un resumen corto que enlace a esta guía (GitHub lo muestra al abrir un PR).
+**Archivo:** `docs/05-desarrollo/GUIA-DE-DESARROLLO.md`.
+
+**`CONTRIBUTING.md` en la raíz** (GitHub lo muestra al abrir un PR o un issue):
+- **Si el proyecto acepta contribuciones externas,** se escribe según `references/contributing.md`: requisitos y flujo para quien no es del equipo. Enlaza a esta guía para el entorno local, los comandos y las convenciones, sin copiarlos.
+- **Si no las acepta** (un equipo cerrado), queda como un puntero corto a esta guía, o no se crea.
 
 La arquitectura explica cómo está armado el sistema. Esta guía explica **cómo se trabaja en él**. No repitas la arquitectura: enlázala.
 
@@ -78,6 +82,13 @@ plan de pruebas.>
 - **Los ejemplos del §6.2 salen de un cambio real del proyecto:** busca en el historial de git un commit que agregó esa pieza y cuenta lo que tocó.
 - **Lo que se hace distinto en Windows, macOS y Linux se dice** (rutas, scripts `.ps1` o `.sh`, finales de línea).
 - **Nada de credenciales reales:** las variables de desarrollo llevan placeholders o los valores de `.env.example`.
+- **No confundas "el comando existe" con "el comando funciona"** (`evidence.md`):
+  - **Observado:** el script está en el manifiesto, el target en el Makefile, el hook en `.husky/`. Es lo normal en esta guía.
+  - **Verificado:** seguiste el §2 en una carpeta limpia, o corriste el comando, y anotaste el resultado. Dilo en el resumen final ("§2 seguido en Windows 11, Node 22: funciona").
+  - **Confirmado:** la convención de ramas o la definición de terminado que el desarrollador dio y no está en ninguna herramienta.
+  - **Propuesto:** mejoras al flujo (un hook que falta, una prueba en el CI). Van al resumen final o a una sección de mejoras, no como si existieran.
+  
+  "Las pruebas pasan" o "el proyecto levanta con `npm run dev`" se escriben como hecho solo si se ejecutó.
 
 ## Verificación
 

@@ -6,7 +6,7 @@ Un ADR explica **por qué** se eligió algo y qué se descartó. Es lo primero q
 
 - Ubicación: `docs/02-arquitectura/decisiones/NNNN-titulo-en-kebab.md`, o la carpeta que el proyecto ya use (`docs/decisiones/`, `docs/adr/`). Numeración correlativa de 4 dígitos.
 - Si existe una `plantilla.md` en esa carpeta, úsala tal cual. Si existe un `README.md` con un índice, agrega ahí la nueva decisión. El documento de arquitectura (§9) también la enlaza.
-- Solo se documentan decisiones **evidentes en el código o confirmadas por el desarrollador**. Si el porqué no está en el código, pregúntalo (`SKILL.md`, paso 5) en vez de inferirlo. Solo si nadie lo sabe se marca: "Contexto inferido del código".
+- Solo se documentan decisiones **evidentes en el código o confirmadas por el desarrollador**. Si el porqué no está en el código, pregúntalo (`SKILL.md` § 3.5) en vez de inferirlo. Solo si nadie lo sabe se marca: "Contexto inferido del código".
 - No crees ADRs retroactivos en masa sin que se pidan; propón la lista y deja que el usuario elija.
 
 Formato (el que ya usa el usuario):
