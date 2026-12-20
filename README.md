@@ -178,6 +178,7 @@ python -m unittest discover -s tests -v
 ## Contribuir
 
 - Abre un issue con el problema o la propuesta antes de un cambio grande.
+- Al contribuir, aceptas que tu aporte se distribuya bajo la misma licencia del proyecto (`GPL-3.0-or-later`).
 - Los scripts usan solo la biblioteca estándar de Python 3.10+ y deben funcionar en Windows y Linux. Una dependencia nueva necesita una razón técnica.
 - Cada corrección o función nueva lleva su prueba en `tests/`, y la suite completa debe pasar.
 - Registra el cambio en `CHANGELOG.md`, en la sección de la versión sin publicar.
@@ -186,4 +187,8 @@ python -m unittest discover -s tests -v
 
 ## Licencia
 
-Este repositorio todavía no declara una licencia. Consulta al propietario antes de reutilizar o redistribuir el código.
+Copyright © 2026 Briam Carrasco.
+
+project-docs es software libre: puedes redistribuirlo y modificarlo bajo los términos de la [Licencia Pública General de GNU](LICENSE) publicada por la Free Software Foundation, versión 3 o, a tu elección, cualquier versión posterior (`GPL-3.0-or-later`). Se distribuye sin ninguna garantía. El texto completo está en [`LICENSE`](LICENSE).
+
+La licencia cubre la skill (guías, scripts y pruebas), no la documentación que genera en tus proyectos: esa es tuya.

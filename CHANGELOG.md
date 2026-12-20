@@ -1,6 +1,6 @@
 # Changelog
 
-## [2.1.0] — sin publicar
+## [2.1.0] — 2026-12-20
 
 ### Agregado
 - `scan_project.py --summary`: índice del inventario, una línea por sección con su clave y su conteo, y las categorías de la evidencia por escáner.
@@ -10,6 +10,7 @@
 - `check_docs.py --summary`: cada error completo y los avisos agrupados por código (cantidad y los 3 primeros). Mismas comprobaciones y mismo código de salida.
 - `references/scripts.md`: fuente única de comandos, opciones y salidas de los scripts, qué secciones del inventario usa cada documento y cómo reutilizar resultados dentro de una ejecución.
 - `SKILL.md` § Qué leer en cada etapa: cada guía se carga cuando la etapa la necesita.
+- Licencia `GPL-3.0-or-later` (`LICENSE`).
 
 ### Cambiado
 - Los redactores de proyectos grandes leen su extracto del inventario (`--from … --sections …`) en vez del inventario completo; el encargo lleva rutas y comandos, no copias. Los hechos compartidos llevan `archivo:línea` y se vuelven a comprobar si su fuente cambió. No se lanzan subagentes para lo que resuelve un script.
@@ -17,7 +18,7 @@
 - UPDATE ubica las secciones afectadas antes de leer y no regenera documentos enteros cuando basta una sección.
 - El formato de los pendientes tiene una sola fuente (`evidence.md` § Pendientes); se corrigieron dos copias que no incluían la respuesta sugerida.
 - `SKILL.md` remite a `scripts.md` en vez de repetir qué comprueba cada script; `workflows.md` ya no repite la tabla de modos, y `style.md` remite a REORGANIZE en vez de repetir sus pasos.
-- README reescrito: qué problema resuelve, características, instalación global y por proyecto, uso por modo, tecnologías compatibles, arquitectura, calidad y limitaciones.
+- README reescrito: qué problema resuelve, características, instalación global y por proyecto, uso por modo, tecnologías compatibles, arquitectura, calidad, limitaciones y licencia.
 
 ## [2.0.0] — 2026-12-18
 
