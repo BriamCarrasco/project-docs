@@ -278,3 +278,19 @@ class SecretsAndCli(ProjectCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Summary(ProjectCase):
+    def test_summary_groups_warnings_but_keeps_errors_and_exit_code(self):
+        todos = "".join(f"TODO: dato {i} — responde: TI\n\n" for i in range(6))
+        self.files({"docs/guia.md": "# Guía\n\n## Uso\n\n" + todos + "[roto](no-existe.md)\n"})
+        full = run("check_docs.py", str(self.root))
+        short = run("check_docs.py", str(self.root), "--summary")
+        self.assertEqual(full.returncode, 1)
+        self.assertEqual(short.returncode, full.returncode)
+        self.assertIn("ERROR", short.stdout)
+        self.assertIn("no-existe.md", short.stdout)
+        self.assertIn("todo ×6", short.stdout)
+        self.assertIn("3 more", short.stdout)
+        self.assertEqual(full.stdout.splitlines()[-1], short.stdout.splitlines()[-1])   # same totals
+        self.assertLess(len(short.stdout), len(full.stdout))

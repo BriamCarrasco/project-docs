@@ -1,6 +1,6 @@
 # Modos de trabajo
 
-**Para quién:** quien usa la skill, en el momento de decidir qué hacer con un pedido.
+**Para quién:** quien usa la skill, una vez elegido el modo (`SKILL.md` § 1). Lee solo la sección del modo.
 **Objetivo:** que cada pedido siga un flujo con entradas, pasos, salida y límites claros, y que los modos de solo lectura no escriban nada.
 
 | Modo | Escribe en el repo | Necesita aprobación antes de escribir |
@@ -18,7 +18,6 @@
 - [AUDIT](#audit)
 - [VALIDATE](#validate)
 - [REORGANIZE](#reorganize)
-- [Cómo elegir](#cómo-elegir)
 
 ## CREATE
 
@@ -41,15 +40,16 @@
 **Pasos:**
 
 1. **Encontrar lo afectado.**
-   - Con manifiesto: `python scripts/check_drift.py "<proyecto>"`. Lista cada documento `desactualizable` con los archivos que cambiaron y dónde (commit, staged, sin stage, nuevo, renombrado, borrado), y los que lo son "por dependencia".
+   - Con manifiesto: `python scripts/check_drift.py "<proyecto>" --json`. Lista cada documento `desactualizable` con los archivos que cambiaron y dónde (commit, staged, sin stage, nuevo, renombrado, borrado), y los que lo son "por dependencia".
    - Sin manifiesto: `git diff --stat <base>..HEAD` y `git status` (solo lectura), y la tabla "De dónde sale cada dato" de cada guía para saber qué documento depende de cada archivo. Al terminar, ofrece crear el manifiesto.
-2. **Leer de forma selectiva.** Lee los archivos cambiados y sus vecinos directos (quien los llama, sus pruebas, sus migraciones), no todo el proyecto. `scan_project.py` solo hace falta si el cambio agrega un módulo, un servicio o una tecnología.
-3. **Proponer el plan** si toca más de un documento o reescribe secciones: qué documento, qué sección, qué cambia y por qué archivo. Un cambio de una línea evidente (una ruta nueva en la tabla de la API) no necesita aprobación previa.
-4. **Editar solo lo afectado,** con el estilo del documento. Un diff de código no prueba que el documento esté mal: si la sección sigue siendo cierta, no se toca, y se dice.
-5. **Actualizar los inventarios** (`.inventario-manual.md`, `.inventario-permisos.md`): elementos nuevos, retirados (`[-]` con motivo) y fuentes renombradas.
-6. **Agregar la entrada del CHANGELOG,** si el proyecto lo lleva y el cambio es visible para alguien.
-7. **Verificar** con `check_docs.py --files <documentos tocados>` y, si se tocó el manual, `check_ui_texts.py --strict`. Contrasta con el código cada afirmación nueva o cambiada (`claim-review.md`). Si cambiaste un hecho que otros documentos repiten (una ruta, una versión, un límite), búscalo en todos y corrígelo donde aparezca.
-8. **Marcar como verificado** cada documento revisado: `python scripts/check_drift.py "<proyecto>" --mark-verified <id> … --level Observado`. Marca también los que revisaste y no necesitaban cambios.
+2. **Ubicar las secciones.** En cada documento afectado, busca dónde se mencionan los archivos, rutas, tablas, pantallas o símbolos que cambiaron (`grep -n` sobre el documento) y lee esas secciones y su contexto, no el documento entero. Un documento "por dependencia" se revisa solo en lo que toma del otro.
+3. **Leer el código de forma selectiva.** Lee el diff, los archivos cambiados y sus vecinos directos (quien los llama, sus pruebas, sus migraciones), no todo el proyecto. `scan_project.py` solo hace falta si el cambio agrega un módulo, un servicio o una tecnología, y entonces basta con las secciones de los documentos afectados (`scripts.md` § Secciones del inventario por documento).
+4. **Proponer el plan** si toca más de un documento o reescribe secciones: qué documento, qué sección, qué cambia y por qué archivo. Un cambio de una línea evidente (una ruta nueva en la tabla de la API) no necesita aprobación previa.
+5. **Editar solo lo afectado,** con el estilo del documento. Un diff de código no prueba que el documento esté mal: si la sección sigue siendo cierta, no se toca, y se dice. No regeneres un documento entero cuando basta con cambiar una sección.
+6. **Actualizar los inventarios** (`.inventario-manual.md`, `.inventario-permisos.md`): elementos nuevos, retirados (`[-]` con motivo) y fuentes renombradas.
+7. **Agregar la entrada del CHANGELOG,** si el proyecto lo lleva y el cambio es visible para alguien.
+8. **Verificar** con `check_docs.py --files <documentos tocados> --summary` y, si se tocó el manual, `check_ui_texts.py --strict`. Contrasta con el código cada afirmación nueva o cambiada (`claim-review.md`). Si cambiaste un hecho que otros documentos repiten (una ruta, una versión, un límite), búscalo en todos (`grep -rn` sobre `docs/`) y corrígelo donde aparezca.
+9. **Marcar como verificado** cada documento revisado: `python scripts/check_drift.py "<proyecto>" --mark-verified <id> … --level Observado`. Marca también los que revisaste y no necesitaban cambios.
 
 **Salida:** los documentos editados, el manifiesto con la nueva línea base y un resumen por documento: qué cambió, qué se revisó sin cambios y qué sigue `desactualizable` y por qué.
 
@@ -63,7 +63,7 @@
 
 **Pasos:**
 
-1. Corre los verificadores en modo lectura (ver VALIDATE) y `scan_project.py` hacia una carpeta temporal.
+1. Corre los verificadores en modo lectura (ver VALIDATE) y `scan_project.py` una vez hacia una carpeta temporal; lee su índice (`--summary`) y, por documento, solo sus secciones (`scripts.md`).
 2. Identifica el perfil del proyecto (`project-profiles.md`) y compara los documentos que existen con los que el perfil recomienda.
 3. Por cada documento existente, compara sus secciones con la estructura de su guía y revisa su sección "Verificación": conteos, evidencia, pendientes.
 4. Haz la revisión de afirmaciones de `claim-review.md`: al menos 10 por documento (15 en el manual), priorizando las absolutas, los conteos, las negativas, las acciones destructivas y los hechos que repiten varios documentos. Si puedes lanzar subagentes, un revisor por documento grande, todos en un mismo turno. No te fíes de que los scripts den 0 errores: no ven afirmaciones falsas.
@@ -112,14 +112,3 @@ En CI, el job puede correr los mismos comandos y fallar con salida distinta de 0
 **Salida:** los archivos movidos, las referencias actualizadas, la sugerencia de mensaje de commit y la lista de enlaces externos que pueden romperse (wikis, marcadores, enlaces en tickets), que no se pueden corregir desde el repo.
 
 **Límites:** no se renombran archivos que el usuario no aprobó; no se hace commit salvo que lo pida.
-
-## Cómo elegir
-
-| El usuario dice… | Modo |
-|---|---|
-| "documenta el proyecto", "haz el manual de usuario" (no existe) | CREATE |
-| "actualiza la doc", "agregué X, ¿qué cambio en la doc?", "completa el documento de arquitectura" | UPDATE |
-| "revisa la documentación", "¿qué le falta?", "¿sirve para la auditoría?" | AUDIT |
-| "¿la doc está al día?", "valida la documentación", "para la CI" | VALIDATE |
-| "ordena docs/", "pásalo a la estructura de carpetas" | REORGANIZE |
-| "mira la documentación" | ambiguo: pregunta, recomendando AUDIT |

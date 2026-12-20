@@ -16,7 +16,7 @@ En una prueba real, siete documentos con 0 errores y 0 advertencias tenían 10 a
 
 Lo ideal es un revisor **independiente** de quien redactó: un subagente nuevo que no vea el razonamiento del redactor y que lea el documento terminado y el código. Quien redactó tiende a releer lo que quiso decir y no lo que escribió.
 
-- **Con subagentes:** un revisor por cada documento grande o por cada par de documentos chicos, todos en un mismo turno. No le pases tus conclusiones, solo el documento, su guía y el proyecto.
+- **Con subagentes:** un revisor por cada documento grande o por cada par de documentos chicos, todos en un mismo turno. No le pases tus conclusiones ni el razonamiento del redactor: solo el documento, su guía, el proyecto y la ruta de los hechos compartidos para comparar. Cada afirmación la comprueba en el código, aunque coincida con un hecho compartido.
 - **Sin subagentes:** hazlo tú, documento por documento, abriendo el código de cada afirmación. No te fíes de lo que recuerdas de la redacción.
 
 ## Qué revisar
@@ -54,6 +54,8 @@ Cuando varios documentos repiten un mismo hecho, revisa que digan lo mismo:
 ```text
 Revisa (solo lectura) <documento> del proyecto en <ruta absoluta>.
 Guía del documento: <skill>/references/<guía>.md; lee también style.md y evidence.md.
+Hechos compartidos, para comparar (no para darlos por ciertos):
+python <skill>/scripts/scan_project.py --from <temp>/inventario.md --sections facts
 No modifiques archivos, no ejecutes builds, pruebas ni servicios, no abras archivos sensibles: <lista>.
 
 1. Compara las secciones del documento con las de su guía.

@@ -2,13 +2,21 @@
 """Inventory a software project so documentation can be written from facts. Read-only.
 
 Usage:
-    python scan_project.py <project_root> [--json [PATH]] [--max-depth 3]
+    python scan_project.py <project_root> [--json [PATH]] [--max-depth 3] [--sections KEYS] [--summary]
+    python scan_project.py --from <saved inventory.md> [--sections KEYS] [--summary]
 
 Prints a Markdown inventory to stdout: stacks with evidence, manifests, scripts, entry points, environment
 variables, HTTP routes (per module/service), UI screens and client routes, data models, permission checks,
 existing docs, tests, CI, sensitive files that must NOT be read or quoted, and what was skipped and why.
 --json PATH also writes the raw inventory as JSON to PATH (keep it outside the project); --json alone prints the
 JSON to stdout instead of the Markdown.
+
+Compact output, for reading only what a document needs (the scan itself is the same):
+  --summary         the header, the sensitive files and one line per section with its heading (counts included)
+  --sections KEYS   comma-separated section keys (see SECTION_KEYS; `evidence.<category>` picks one category of
+                    the stack evidence, e.g. evidence.provider). The header and the sensitive files are always kept.
+  --from PATH       filter an inventory saved earlier instead of scanning again; the header says which commit and
+                    how many uncommitted changes it was taken with, so a reader can tell whether it is still current.
 
 Detection is layered: a generic pass (many languages) plus stack scanners (scripts/scanners/: Node.js, Python,
 Flutter/Dart, Spring Boot, Angular, React Native/Expo, Rust, SQLite). Each finding says whether it is
@@ -23,6 +31,9 @@ Exit codes: 0 inventory written · 2 invalid root or internal error. Standard li
 from __future__ import annotations
 
 import argparse
+import os
+import re
+import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -31,6 +42,40 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import paths, reporting, security  # noqa: E402
 from scanners import STACK_SCANNERS, generic  # noqa: E402
 from scanners.base import Context, Finding  # noqa: E402
+
+# Section key -> prefix of its "## " heading. The order is the order of the report.
+SECTION_KEYS = {
+    "sensitive": ("⚠ Sensitive files", "Source files with sensitive-sounding names"),
+    "languages": ("Languages",),
+    "frameworks": ("Frameworks & key libraries",),
+    "stacks": ("Stacks detected",),
+    "manifests": ("Manifests & config files",),
+    "scripts": ("Package metadata & scripts", "Python console scripts", "Makefile targets"),
+    "dependencies": ("Dependencies",),
+    "entrypoints": ("Entry point candidates",),
+    "env": ("Environment variables",),
+    "http": ("HTTP routes",),
+    "screens": ("UI screens",),
+    "routes": ("Client-side routes",),
+    "roles": ("Role / permission names",),
+    "messages": ("User-facing messages",),
+    "permissions": ("Permission checks",),
+    "models": ("Data models",),
+    "migrations": ("Migration folders",),
+    "jobs": ("Scheduled / background job",),
+    "evidence": ("Stack evidence",),
+    "docs": ("Existing documentation",),
+    "licenses": ("Third-party licenses",),
+    "tests": ("Tests",),
+    "ci": ("CI / deployment",),
+    "release": ("Release / packaging",),
+    "skipped": ("Skipped or not read",),
+    "tree": ("Directory tree",),
+    # Written by the coordinator at the end of a saved inventory (large-projects.md), read back with --from.
+    "catalog": ("Catálogo compartido", "Shared catalog"),
+    "facts": ("Hechos compartidos", "Shared facts"),
+}
+ALWAYS_KEPT = {"sensitive"}
 
 CAP = {"routes": 300, "ui": 150, "ui_routes": 150, "models": 200, "evidence_per_category": 60, "deps": 120}
 
@@ -110,6 +155,7 @@ def render(root: Path, info: dict, findings: list[Finding], evidence: list[Findi
     w = out.append
     w(f"# Project inventory: {root.name}\n")
     w(f"Root: `{root}`  ")
+    w(f"Snapshot: {git_snapshot(root)}  ")
     w(f"Files scanned (excluding ignored dirs): {info['files']}  ")
     w(f"Stack scanners applied: {', '.join(applied) or 'none'} (+ generic pass)\n")
 
@@ -345,12 +391,138 @@ def render(root: Path, info: dict, findings: list[Finding], evidence: list[Findi
     return "\n".join(out)
 
 
+def git_snapshot(root: Path) -> str:
+    """Commit and number of uncommitted changes when the inventory was taken (read-only git, no index refresh).
+    A later reader compares it with the current state before reusing facts from the inventory."""
+    env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}
+
+    def git(*a: str) -> str | None:
+        try:
+            r = subprocess.run(["git", "-C", str(root), *a], capture_output=True, text=True, timeout=20, env=env)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return r.stdout if r.returncode == 0 else None
+
+    head = git("rev-parse", "--short=12", "HEAD")
+    if not head:
+        return "not a git repository (or no commits): compare file dates before reusing this inventory"
+    status = git("status", "--porcelain")
+    changes = len([ln for ln in (status or "").splitlines() if ln.strip()])
+    return f"git commit `{head.strip()}`, {changes} uncommitted change(s) at scan time"
+
+
+def section_key(heading: str) -> str | None:
+    title = heading[3:].strip()
+    for key, prefixes in SECTION_KEYS.items():
+        if any(title.startswith(p) for p in prefixes):
+            return key
+    return None
+
+
+def split_sections(markdown: str) -> tuple[list[str], list[tuple[str | None, list[str]]]]:
+    """Header lines, then (key, lines) per "## " section. Headings inside code fences (the tree) do not split."""
+    head: list[str] = []
+    sections: list[tuple[str | None, list[str]]] = []
+    in_fence = False
+    for line in markdown.splitlines():
+        if line.startswith("```"):
+            in_fence = not in_fence
+        if not in_fence and line.startswith("## "):
+            sections.append((section_key(line), [line]))
+        elif sections:
+            sections[-1][1].append(line)
+        else:
+            head.append(line)
+    return head, sections
+
+
+def parse_section_keys(value: str | None) -> tuple[set[str], set[str]]:
+    """Whole-section keys and evidence categories (`evidence.<category>`). Unknown keys are a usage error."""
+    keys: set[str] = set()
+    evidence_cats: set[str] = set()
+    for raw in (value or "").split(","):
+        k = raw.strip().lower()
+        if not k:
+            continue
+        if k.startswith("evidence."):
+            evidence_cats.add(k.split(".", 1)[1])
+        elif k in SECTION_KEYS:
+            keys.add(k)
+        else:
+            raise reporting.UsageError(f"unknown section key: {k} (valid: {', '.join(SECTION_KEYS)}, evidence.<category>)")
+    return keys, evidence_cats
+
+
+def evidence_subset(lines: list[str], categories: set[str]) -> list[str]:
+    """Keep the "## Stack evidence" heading and only the "### <scanner> · <category>" blocks asked for."""
+    out = [lines[0]]
+    keep = False
+    for line in lines[1:]:
+        if line.startswith("### "):
+            cat = line[4:].split("·", 1)[-1].strip().split(" (", 1)[0].strip().lower()
+            keep = cat in categories
+        if keep:
+            out.append(line)
+    return out
+
+
+def item_count(lines: list[str]) -> int:
+    return sum(1 for ln in lines[1:] if ln.startswith(("- ", "| ", "  - ")) and not set(ln) <= set("|-: "))
+
+
+def filter_inventory(markdown: str, sections: str | None, summary: bool) -> str:
+    """Compact views of a Markdown inventory. The header and the sensitive files are always kept, so the
+    "never open these" list travels with every extract."""
+    keys, evidence_cats = parse_section_keys(sections)
+    head, parts = split_sections(markdown)
+    out = list(head)
+    if summary:
+        out.append("Summary view: one line per section. Ask for the ones you need with --sections <keys>.\n")
+    for key, lines in parts:
+        if key in ALWAYS_KEPT:
+            out.extend(lines)
+        elif summary:
+            n = item_count(lines)
+            extra = ""
+            if key == "evidence":
+                cats = sorted({ln[4:].split("·", 1)[-1].strip().split(" (", 1)[0].strip().lower()
+                               for ln in lines if ln.startswith("### ")})
+                extra = f" · categories (evidence.<category>): {', '.join(cats)}" if cats else ""
+            out.append(f"- `{key or '?'}` — {lines[0][3:].strip()}" + (f" · {n} line(s)" if n else "") + extra)
+        elif key in keys:
+            out.extend(lines)
+        elif key == "evidence" and evidence_cats:
+            out.extend(evidence_subset(lines, evidence_cats) + [""])
+    return "\n".join(out).rstrip() + "\n"
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("root")
+    ap.add_argument("root", nargs="?")
     ap.add_argument("--json", nargs="?", const="-", metavar="PATH", help="write the raw inventory as JSON to PATH, or alone: JSON to stdout")
     ap.add_argument("--max-depth", type=int, default=3)
+    ap.add_argument("--sections", metavar="KEYS", help="only these sections, comma-separated (header and sensitive "
+                    "files always kept): " + ",".join(SECTION_KEYS) + ", evidence.<category>")
+    ap.add_argument("--summary", action="store_true", help="one line per section (header and sensitive files in full)")
+    ap.add_argument("--from", dest="from_file", metavar="PATH", help="filter a saved Markdown inventory instead of scanning")
     args = ap.parse_args()
+    compact = bool(args.sections) or args.summary
+
+    if args.from_file:
+        if args.root or args.json:
+            raise reporting.UsageError("--from reads a saved inventory: do not pass a project root or --json")
+        if not compact:
+            raise reporting.UsageError("--from needs --sections or --summary")
+        src = Path(args.from_file)
+        if not src.is_file():
+            raise reporting.UsageError(f"saved inventory not found: {args.from_file}")
+        print(filter_inventory(src.read_text(encoding="utf-8"), args.sections, args.summary), end="")
+        return reporting.EXIT_OK
+    if not args.root:
+        raise reporting.UsageError("pass the project root (or --from <saved inventory.md>)")
+    if compact and args.json == "-":
+        raise reporting.UsageError("--sections/--summary filter the Markdown report; --json alone prints JSON instead")
+    parse_section_keys(args.sections)       # fail early on an unknown key, before scanning
 
     root = reporting.resolve_root(args.root)
     walker = paths.Walker(root)
@@ -365,7 +537,11 @@ def main() -> int:
     evidence = merge(info, findings)
 
     if args.json != "-":
-        print(render(root, info, findings, evidence, walker, applied, args.max_depth, ctx.files))
+        report = render(root, info, findings, evidence, walker, applied, args.max_depth, ctx.files)
+        if compact:
+            print(filter_inventory(report, args.sections, args.summary), end="")
+        else:
+            print(report)
     if args.json:
         dump = {k: (sorted(v) if isinstance(v, set) else v) for k, v in info.items()}
         dump["env"] = {k: sorted(v) for k, v in info["env"].items()}

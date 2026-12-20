@@ -7,7 +7,7 @@ Estas reglas salen de la documentación que el usuario ya escribe a mano (por ej
 - **Se documenta desde la fuente, nunca de memoria.** Cada ruta, campo, mensaje, comando, variable y tabla debe existir en el código. Un manual que describe un botón que no existe le hace perder tiempo a quien lo lee y le quita confianza al resto del documento.
 - **Se explica el porqué, no solo el qué.** Las secciones más valiosas son "Stack y por qué", "Piezas no obvias (y por qué son así)", "Descartado". Alguien que mantiene el sistema dentro de un año necesita saber qué no tocar y por qué.
 - **Se escribe para diagnosticar.** Cada documento técnico debe ayudar a encontrar la causa de un problema: mensaje que ve el usuario → causa → dónde está la regla en el código → cómo se resuelve.
-- **Lo que no se puede saber del código se le pregunta al desarrollador** (`SKILL.md` § 3.5), por ejemplo la URL de producción, el contacto de soporte o la política de respaldos acordada con el cliente. Nunca se rellena con algo plausible. Solo si el desarrollador no lo sabe queda marcado, siempre con responsable: `TODO: <qué falta> — responde: <rol>` en los documentos técnicos y `> ⚠️ Pendiente de confirmar: <qué falta> (responde: <rol>)` en el manual de usuario.
+- **Lo que no se puede saber del código se le pregunta al desarrollador** (`SKILL.md` § 3.5), por ejemplo la URL de producción, el contacto de soporte o la política de respaldos acordada con el cliente. Nunca se rellena con algo plausible. Solo si el desarrollador no lo sabe queda marcado, siempre con responsable, con el formato de `evidence.md` § Pendientes.
 - **Cada afirmación tiene su nivel de evidencia** (*Verificado*, *Observado*, *Confirmado*, *No verificable*…), con la convención de `evidence.md`. Que algo exista en el código no dice que funcione.
 - **Nada de secretos.** Ni valores de `.env`, ni claves, ni tokens, ni datos personales reales sacados de seeds o fixtures. En los ejemplos se usan placeholders (`<tu-api-key>`, `ana@example.com`).
 
@@ -111,10 +111,9 @@ Reglas:
 
 Mover documentos rompe enlaces: en `CLAUDE.md` (`@docs/arquitectura.md`), en el README, en comentarios del código, en marcadores de las personas. Por eso **no los muevas sin preguntar**:
 
-1. Arma la propuesta: una tabla `Archivo actual → Ubicación nueva`, con cada referencia que habría que actualizar (búscalas con `grep` en todo el repositorio, no solo en `docs/`).
-2. Pregunta al desarrollador si se reorganiza.
-3. **Si acepta:** sigue `workflows.md` § REORGANIZE: mueve con `git mv`, en un commit sin otros cambios en esos archivos (Git no registra renombres: los deduce por similitud de contenido, así que mover sin editar facilita que `git log --follow` siga el historial, sin garantizarlo), actualiza todas las referencias, ajusta el `_sidebar.md` o el `mkdocs.yml` y corre `check_docs.py`. Conserva el nombre en minúsculas si el proyecto lo usa (`arquitectura.md` no tiene por qué pasar a mayúsculas): lo que cambia es la carpeta.
-4. **Si no acepta:** sigue la estructura existente y pon los documentos nuevos con su misma convención.
+1. Propón el plan de movimientos y pregunta si se reorganiza. El plan, las referencias que hay que buscar y cómo mover sin perder el historial están en `workflows.md` § REORGANIZE.
+2. **Si acepta:** sigue ese flujo. Conserva el nombre en minúsculas si el proyecto lo usa (`arquitectura.md` no tiene por qué pasar a mayúsculas): lo que cambia es la carpeta.
+3. **Si no acepta:** sigue la estructura existente y pon los documentos nuevos con su misma convención.
 
 ## Anclas
 

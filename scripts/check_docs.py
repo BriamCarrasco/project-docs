@@ -3,7 +3,10 @@
 
 Usage:
     python check_docs.py <project_root> [--files a.md b.md ...] [--bilingual]
-                         [--viewer auto|github|docsify|mkdocs] [--json [PATH]]
+                         [--viewer auto|github|docsify|mkdocs] [--json [PATH]] [--summary]
+
+--summary keeps every error in full and groups the warnings by code (count and the first 3), for a short report
+during a run; the checks and the exit code are the same.
 
 Checks every README*/CHANGELOG*/CONTRIBUTING*/SECURITY* (up to 3 folders deep) and every .md under a docs/ folder.
 
@@ -708,6 +711,9 @@ def main() -> int:
     ap.add_argument("--viewer", choices=["auto", "github", "docsify", "mkdocs"], default="auto",
                     help="how anchors are generated (default: detect mkdocs.yml / Docsify / GitHub)")
     ap.add_argument("--json", nargs="?", const="-", metavar="PATH", help="structured output: to stdout, or to PATH")
+    ap.add_argument("--summary", action="store_true",
+                    help="compact text output: every error in full, warnings grouped by code with a few examples "
+                         "(same checks and exit code)")
     args = ap.parse_args()
 
     root = reporting.resolve_root(args.root)
@@ -773,10 +779,30 @@ def main() -> int:
               " nor that the inventory lists everything.)")
     for e in rep.errors:
         print(f"ERROR   {fmt(e)}")
-    for w in rep.warnings:
-        print(f"WARN    {fmt(w)}")
+    if args.summary:
+        print_warning_summary(rep.warnings)
+    else:
+        for w in rep.warnings:
+            print(f"WARN    {fmt(w)}")
     print(f"\n{len(rep.errors)} error(s), {len(rep.warnings)} warning(s)")
     return code
+
+
+SUMMARY_EXAMPLES = 3
+
+
+def print_warning_summary(warnings: list[dict]) -> None:
+    """Warnings grouped by code, most frequent first, with the first few of each in full. Errors are never grouped:
+    each one needs fixing. The full list is still available without --summary or with --json."""
+    groups: dict[str, list[dict]] = {}
+    for w in warnings:
+        groups.setdefault(w["code"], []).append(w)
+    for code_, items in sorted(groups.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+        print(f"WARN    {code_} ×{len(items)}")
+        for w in items[:SUMMARY_EXAMPLES]:
+            print(f"          {fmt(w)}")
+        if len(items) > SUMMARY_EXAMPLES:
+            print(f"          … {len(items) - SUMMARY_EXAMPLES} more (run without --summary, or with --json, to list them)")
 
 
 if __name__ == "__main__":

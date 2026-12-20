@@ -461,3 +461,83 @@ class Safety(ProjectCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CompactViews(ProjectCase):
+    """--summary, --sections and --from: smaller reads of the same inventory. The sensitive-file list always travels."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.files({
+            "package.json": json.dumps({"name": "demo", "scripts": {"test": "vitest"}, "dependencies": {"express": "^4"}}),
+            "src/server.js": "const app = require('express')();\napp.get('/api/items', (q, r) => r.json([]));\n",
+            "test/items.test.js": "test('lists items', () => {});\n",
+            ".env": "API_KEY=" + FAKE_PASSWORD + "\n",
+        })
+
+    def full(self) -> str:
+        r = run("scan_project.py", str(self.root))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout
+
+    def test_default_output_keeps_every_section_and_adds_the_snapshot(self):
+        out = self.full()
+        for heading in ("## ⚠ Sensitive files", "## Tests", "## HTTP routes", "## Directory tree"):
+            self.assertIn(heading, out)
+        self.assertIn("Snapshot: ", out)
+        self.assertNotIn(FAKE_PASSWORD, out)
+
+    def test_sections_keep_header_and_sensitive_files(self):
+        r = run("scan_project.py", str(self.root), "--sections", "tests")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("# Project inventory", r.stdout)
+        self.assertIn("## ⚠ Sensitive files", r.stdout)
+        self.assertIn("`.env`", r.stdout)
+        self.assertIn("## Tests", r.stdout)
+        self.assertNotIn("## HTTP routes", r.stdout)
+        self.assertNotIn("## Directory tree", r.stdout)
+
+    def test_summary_lists_every_section_key(self):
+        r = run("scan_project.py", str(self.root), "--summary")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for key in ("`tests`", "`http`", "`tree`"):
+            self.assertIn(key, r.stdout)
+        self.assertNotIn("```", r.stdout)            # no tree body
+        self.assertIn("`.env`", r.stdout)
+
+    def test_from_filters_a_saved_inventory_identically(self):
+        saved = self.root.parent / "inventario.md"
+        saved.write_text(self.full(), encoding="utf-8")
+        before = snapshot(self.root)
+        a = run("scan_project.py", "--from", str(saved), "--sections", "http,tests")
+        b = run("scan_project.py", str(self.root), "--sections", "http,tests")
+        self.assertEqual(a.returncode, 0, a.stderr)
+        self.assertEqual(a.stdout, b.stdout)
+        self.assertEqual(before, snapshot(self.root))
+
+    def test_bad_usage_exits_2(self):
+        saved = self.root.parent / "inventario.md"
+        saved.write_text(self.full(), encoding="utf-8")
+        self.assertEqual(run("scan_project.py", str(self.root), "--sections", "nope").returncode, 2)
+        self.assertEqual(run("scan_project.py", "--from", str(saved)).returncode, 2)          # needs a filter
+        self.assertEqual(run("scan_project.py", "--from", str(saved), str(self.root), "--summary").returncode, 2)
+        self.assertEqual(run("scan_project.py", "--from", str(saved) + ".missing", "--summary").returncode, 2)
+        self.assertEqual(run("scan_project.py").returncode, 2)
+
+    @unittest.skipUnless(git_available(), "git not installed")
+    def test_snapshot_names_the_commit_and_uncommitted_changes(self):
+        git(self.root, "init", "-q")
+        git(self.root, "add", "package.json")
+        git(self.root, "commit", "-q", "-m", "init")
+        out = self.full()
+        self.assertRegex(out, r"Snapshot: git commit `[0-9a-f]{7,}`, \d+ uncommitted change\(s\)")
+
+    def test_from_reads_the_coordinator_sections(self):
+        saved = self.root.parent / "inventario.md"
+        saved.write_text(self.full() + "\n## Catálogo compartido\n- Rol: `Administrador`\n\n"
+                         "## Hechos compartidos\n- Esquema: versión 3 (`db/schema.sql:1`)\n", encoding="utf-8")
+        r = run("scan_project.py", "--from", str(saved), "--sections", "facts,catalog")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("versión 3", r.stdout)
+        self.assertIn("`Administrador`", r.stdout)
+        self.assertNotIn("## Tests", r.stdout)

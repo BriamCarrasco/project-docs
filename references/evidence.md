@@ -68,13 +68,13 @@ Cada uno convierte una falta de evidencia en un hecho:
 
 ## Pendientes y TODO
 
-La regla es la misma en todos los documentos:
+Esta sección es la fuente única del formato de los pendientes; las demás guías la citan. La regla es la misma en todos los documentos:
 
 1. **Primero busca.** No marques lo que el código, la configuración, las pruebas o la documentación existente responden.
 2. **Después pregunta** al desarrollador (`SKILL.md` § 3.5). La respuesta entra como hecho, con evidencia *Confirmado*.
-3. **Si no hay respuesta** (el desarrollador no lo sabe o pide dejarlo para después), escribe lo que se sabe como *No verificable* y marca quién debe responder:
-   - En los documentos técnicos: `TODO: <qué falta> — responde: <rol>`.
-   - En el manual de usuario: `> ⚠️ Pendiente de confirmar: <qué falta> (responde: <rol>)`.
+3. **Si no hay respuesta** (el desarrollador no lo sabe o pide dejarlo para después), escribe lo que se sabe como *No verificable* y marca, en el lugar donde aplica, quién debe responder y, si el código sugiere una respuesta, cuál:
+   - En los documentos técnicos: `TODO: <qué falta> — responde: <rol>`, o `TODO: confirmar <qué> (el código sugiere <respuesta>, <archivo>) — responde: <rol>`.
+   - En el manual de usuario, en palabras del lector y sin rutas de código: `> ⚠️ Pendiente de confirmar: <qué falta>. La app sugiere <respuesta> (responde: <rol>)`; sin respuesta sugerida, se omite la frase del medio.
 4. **Nunca rellenes el hueco con algo plausible.** "Se respalda a diario" sin evidencia es peor que "No verificable: no se encontró ningún respaldo; responde: TI".
 
 Un `TODO` sin responsable no sirve: nadie sabe a quién pedírselo.
@@ -90,7 +90,7 @@ Clasifica cada duda **antes** de escribirla. No la juntes en una sección "Supue
 | Algo que el código, la configuración o las pruebas responden | Búscalo y compruébalo. No es una duda. | Hecho *Observado*, con su fuente. |
 | Algo que parece un bug (el código hace lo contrario de lo que dicen su texto, sus reglas o sus pruebas) | Documenta lo que hace hoy y repórtalo. | *En revisión* en el documento; bug en el resumen final. |
 | Una recomendación ("conviene fijar la versión", "lo ideal es custodiar la clave en…") | Escríbela como propuesta, no como hecho. | *Propuesto*, en la sección de riesgos, mejoras o recomendaciones. |
-| Un dato que solo sabe una persona (custodia de una clave, URL de producción, intención de un diseño) | Escribe lo que se sabe y marca lo que falta **en el lugar donde aplica**, con la respuesta que sugiere el código. | `TODO: confirmar <qué> (el código sugiere <respuesta>, <archivo>) — responde: <rol>` o, en el manual, `> ⚠️ Pendiente de confirmar: <qué>. La app sugiere <respuesta, en palabras del lector> (responde: <rol>)` |
+| Un dato que solo sabe una persona (custodia de una clave, URL de producción, intención de un diseño) | Escribe lo que se sabe y marca lo que falta **en el lugar donde aplica**, con la respuesta que sugiere el código. | El marcador con respuesta sugerida de § Pendientes. |
 
 Si el usuario dijo "responde tú con lo que recomiendes", la respuesta recomendada va dentro del `TODO` ("el código sugiere…"), no como hecho. Así el documento sigue diciendo la verdad, y quien lo revise sabe exactamente qué confirmar. En el resumen final, lista estas preguntas como "preguntas que habría hecho", con el documento y la línea de cada una.
 

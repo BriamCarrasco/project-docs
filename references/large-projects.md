@@ -8,7 +8,7 @@ Un manual de usuario completo o un diccionario de datos reconstruido desde 40 mi
 - el proyecto tiene más de ~150 archivos de código, o más de ~20 migraciones, o más de ~15 pantallas, o
 - hay que agregar comentarios en muchos archivos.
 
-En otro caso, hazlo tú directamente: lanzar subagentes tiene un costo fijo.
+En otro caso, hazlo tú directamente: lanzar subagentes tiene un costo fijo. Tampoco lances uno para algo que resuelve un script o una búsqueda (contar pruebas, listar rutas o tablas, comprobar un enlace): usa `scan_project.py`, `check_docs.py` o `grep`.
 
 ## Orden de dependencias
 
@@ -47,7 +47,7 @@ flowchart TD
 
 Compartir los nombres no basta. Los redactores que trabajan en paralelo leen el mismo código por separado y pueden concluir cosas distintas sobre un mismo hecho: uno dice que sin una biblioteca opcional la función no existe, y otro que hay un plan B; uno da la ruta de la base de datos, y otro dice que no se puede saber.
 
-Antes de lanzar la etapa 2, anota en "## Hechos compartidos" los hechos que más de un documento va a repetir, con su valor y su fuente, después de comprobarlos tú en el código:
+Antes de lanzar la etapa 2, anota en "## Hechos compartidos" los hechos que más de un documento va a repetir, con su valor y su fuente (`archivo:línea`), después de comprobarlos tú en el código:
 
 - dónde se guardan los datos en cada plataforma, y si eso se puede saber desde el repositorio;
 - versiones (del esquema, del SDK, de la app) y límites (tamaños, cantidades);
@@ -56,16 +56,16 @@ Antes de lanzar la etapa 2, anota en "## Hechos compartidos" los hechos que más
 - qué plataformas y canales se publican, y cuáles no;
 - funciones apagadas por un flag.
 
-Los redactores usan esos valores. Si el código les dice otra cosa, **no la escriben por su cuenta**: la devuelven como contradicción, el coordinador la resuelve y actualiza la lista.
+Los redactores usan esos valores sin volver a investigarlos. Si el código les dice otra cosa, **no la escriben por su cuenta**: la devuelven como contradicción, el coordinador la resuelve y actualiza la lista. Si un archivo fuente cambió durante la ejecución, el hecho que sale de él se vuelve a comprobar (`scripts.md` § Reutilizar resultados).
 
 ## Cómo repartir
 
 Tú eres el **coordinador**: decides el alcance, armas el catálogo, lanzas los redactores por etapa, resuelves inconsistencias, enlazas los documentos entre sí y reúnes las preguntas.
 
-1. Corre `scan_project.py` y guarda el inventario en un archivo temporal (fuera del repo):
+1. Corre `scan_project.py` **una sola vez** y guarda el inventario en un archivo temporal (fuera del repo):
    `python <skill>/scripts/scan_project.py <proyecto> > <temp>/inventario.md`
-2. Escribe el catálogo compartido al final de ese archivo, bajo "## Catálogo compartido".
-3. Por cada etapa, lanza **en un solo turno** un subagente `general-purpose` por documento. Cada redactor tiene **archivos de salida propios**: dos redactores nunca escriben el mismo archivo. Usa este formato:
+2. Escribe al final de ese archivo el catálogo compartido ("## Catálogo compartido") y los hechos compartidos ("## Hechos compartidos").
+3. Por cada etapa, lanza **en un solo turno** un subagente `general-purpose` por documento. Cada redactor tiene **archivos de salida propios**: dos redactores nunca escriben el mismo archivo. Cada uno recibe solo lo que necesita: su objetivo, su alcance, las guías que debe leer, su extracto del inventario (las secciones de su documento en `scripts.md` § Secciones del inventario por documento, más `catalog,facts`), las restricciones y el formato de entrega. No le copies el inventario, el catálogo ni otros documentos en el encargo: dale la ruta y el comando. Usa este formato:
 
 ```text
 Redacta <documento> del proyecto en <ruta absoluta del proyecto>.
@@ -74,7 +74,8 @@ Primero lee:
 - <skill>/references/style.md
 - <skill>/references/evidence.md
 - <skill>/references/<guía del documento>.md
-- <temp>/inventario.md (inventario y catálogo compartido: usa esos nombres)
+- Tu extracto del inventario: python <skill>/scripts/scan_project.py --from <temp>/inventario.md --sections <claves>,catalog,facts
+  (usa los nombres del catálogo; si necesitas otra sección, pídela con --sections o mira el índice con --summary)
 - <documentos de etapas anteriores que necesitas: rutas>
 
 Archivo(s) de salida, los únicos que puedes escribir: <ruta absoluta>/docs/<NN-tema>/<ARCHIVO>.md
@@ -87,9 +88,10 @@ Usa los valores de "## Hechos compartidos"; si el código dice otra cosa, devué
 <Con preguntas:> No dejes TODO ni "Pendiente de confirmar": lo que el código no responde, anótalo como pregunta.
 <Sin preguntas (el usuario no quiere que se le pregunte):> Clasifica cada duda según evidence.md § Cuando no se
 puede preguntar. No escribas una sección de "supuestos".
-Al terminar, responde solo: archivos escritos, secciones omitidas y por qué, contradicciones con el catálogo
-o los hechos compartidos, otros hechos que afirmas y que otro documento podría repetir,
-y las preguntas para el desarrollador (cada una con qué encontraste, en qué archivo y la respuesta que sugiere el código).
+Al terminar, responde solo (sin copiar el documento ni el código): archivos escritos, secciones omitidas y por qué,
+contradicciones con el catálogo o los hechos compartidos, otros hechos que afirmas y que otro documento podría
+repetir (con archivo:línea), y las preguntas para el desarrollador (cada una con qué encontraste, en qué archivo y
+la respuesta que sugiere el código).
 ```
 
 Elige una de las dos líneas entre `< >` según el caso y borra la otra.
@@ -108,5 +110,5 @@ Elige una de las dos líneas entre `< >` según el caso y borra la otra.
    - cada requisito del SRS con su prueba en el plan, o la ausencia dicha;
    - la matriz de permisos y la API dicen lo mismo sobre cada rol;
    - enlaces entre documentos hermanos.
-4. **Revisión de afirmaciones** (`claim-review.md`): lanza en un solo turno un revisor independiente por documento grande. Corrige lo que encuentren y busca cada hecho corregido en todos los documentos.
+4. **Revisión de afirmaciones** (`claim-review.md`): lanza en un solo turno un revisor independiente por documento grande (los chicos, de a dos). Un documento no se revisa dos veces salvo que haya cambiado después de la revisión. Corrige lo que encuentren y busca cada hecho corregido en todos los documentos.
 5. Deja la línea base del manifiesto (`maintenance.md`).
