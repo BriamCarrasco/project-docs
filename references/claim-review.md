@@ -16,8 +16,8 @@ En una prueba real, siete documentos con 0 errores y 0 advertencias tenían 10 a
 
 Lo ideal es un revisor **independiente** de quien redactó: un subagente nuevo que no vea el razonamiento del redactor y que lea el documento terminado y el código. Quien redactó tiende a releer lo que quiso decir y no lo que escribió.
 
-- **Con subagentes:** un revisor por cada documento grande o por cada par de documentos chicos, todos en un mismo turno. No le pases tus conclusiones ni el razonamiento del redactor: solo el documento, su guía, el proyecto y la ruta de los hechos compartidos para comparar. Cada afirmación la comprueba en el código, aunque coincida con un hecho compartido.
-- **Sin subagentes:** hazlo tú, documento por documento, abriendo el código de cada afirmación. No te fíes de lo que recuerdas de la redacción.
+- **Con subagentes:** si tienes la herramienta para lanzarlos, el revisor independiente es **obligatorio**, aunque tú mismo seas un subagente o el encargo sea un solo documento. Revisar tu propio documento no lo reemplaza. Un revisor por cada documento grande o por cada par de documentos chicos, todos en un mismo turno. No le pases tus conclusiones ni el razonamiento del redactor: solo el documento, su guía, el proyecto y la ruta de los hechos compartidos para comparar. Cada afirmación la comprueba en el código, aunque coincida con un hecho compartido.
+- **Sin subagentes** (solo si no tienes la herramienta para lanzarlos): hazlo tú, documento por documento, abriendo el código de cada afirmación. No te fíes de lo que recuerdas de la redacción. El resumen final dice que la revisión no fue independiente y por qué.
 
 ## Qué revisar
 
@@ -75,5 +75,5 @@ Severidades, iguales que en AUDIT: **Alta** si la afirmación es falsa o el proc
 - **Comprueba cada hallazgo antes de corregir.** El revisor también se equivoca: puede contar mal, leer una rama que no corresponde o confundir una llamada interna con una prueba. Abre el código que cita y confirma la diferencia. Un hallazgo que no se confirma no se aplica; si muestra que el texto se presta a confusión, aclara el texto.
 - **En CREATE y UPDATE:** corrige cada afirmación falsa, y en cada corrección busca el mismo hecho en los demás documentos. Si la diferencia entre el documento y el código es un **bug del código**, no la conviertas en supuesto: documenta lo que hace hoy la aplicación, marca el punto *En revisión* y repórtalo en el resumen final.
 - **En AUDIT:** informa los hallazgos; no corrijas nada.
-- **En el resumen final,** da la cifra: "N afirmaciones revisadas, M falsas, todas corregidas", y cuántos hallazgos del revisor no se confirmaron.
+- **En el resumen final,** da la cifra: "N afirmaciones revisadas, M falsas, todas corregidas", quién revisó (revisor independiente o tú, y por qué) y cuántos hallazgos del revisor no se confirmaron.
 - **Si un revisor se corta** (límite de uso, error de la API), reanúdalo con un mensaje en vez de lanzar uno nuevo: conserva lo que ya revisó. Un resultado de 0 errores en los scripts no reemplaza esta cifra.

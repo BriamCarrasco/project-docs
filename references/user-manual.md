@@ -138,7 +138,7 @@ el [manual de administración y operación](../07-operacion/MANUAL-DE-ADMINISTRA
 
 ## 4. Guía por funcionalidad
 ### 4.1. <Módulo>
-<Para qué sirve, cómo se accede (menú → URL) y quién puede usarlo.>
+<Para qué sirve, cómo se accede (menú, y la URL solo en una app web) y quién puede usarlo.>
 #### 4.1.1. Campos de un <objeto>
 <Tabla Campo | Obligatorio | Valor por defecto | Reglas y límites. Se escribe una vez y los procedimientos la referencian.>
 #### 4.1.2. Crear un <objeto>
@@ -170,6 +170,8 @@ Registra que un equipo queda a cargo de una persona o de un departamento. Úsala
 entregues un equipo. Antes de empezar, el activo debe estar en estado **Disponible**.
 
 **Cómo se accede:** menú **Asignaciones** → **Nueva asignación** (`/asignaciones`), o el botón **Asignar** en la ficha de un activo.
+
+La URL va solo si la persona la ve en la barra del navegador (app web). En una app móvil o de escritorio, las rutas de navegación (`/library`, `ReaderRoute`) son nombres internos que el lector nunca ve: se describe el camino por menús y botones.
 
 1. Haz clic en **Nueva asignación**.
 2. En **Activo** *, elige el equipo. Solo aparecen los activos con estado "Disponible".
@@ -284,4 +286,4 @@ Conserva `.inventario-manual.md` en el repositorio: la próxima actualización d
 - **Documentar una sola variante de un mensaje.** Un mismo diálogo puede tener dos o más textos según el caso: con o sin carpeta, uno o varios elementos. Busca todas las claves o ramas que lo muestran.
 - **Advertencias de borrado incompletas.** Antes de decir qué se pierde al borrar o quitar algo, sigue las cascadas de la base de datos y los borrados explícitos, y enumera todo: progreso, estadísticas, colecciones, favoritos. Si el aviso de la app omite algo, el manual lo dice igual, y se reporta como posible problema del código.
 - **Convertir en "supuesto" un texto que la app muestra mal por un bug.** Por ejemplo, argumentos invertidos en un mensaje. Documenta lo que ve hoy la persona, sin citar un texto que la app no muestra, y repórtalo como bug.
-- **Rutas de código, nombres de archivo fuente o niveles de evidencia en el texto para el lector,** incluidos los pendientes. Esos datos van en el inventario, el triaje o el resumen final, no en el manual.
+- **Rutas de código, nombres de archivo fuente, rutas de navegación internas o niveles de evidencia en el texto para el lector,** incluidos los pendientes. En una app móvil o de escritorio, `/library` o `/settings` son identificadores del código, no algo que la persona vea. Esos datos van en el inventario, el triaje o el resumen final, no en el manual.

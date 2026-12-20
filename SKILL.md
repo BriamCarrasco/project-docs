@@ -132,7 +132,7 @@ python scripts/check_ui_texts.py "<ruta del proyecto>" --strict     # si hiciste
 
 Corrige todos los **ERROR** de `check_docs.py` y lleva `check_ui_texts.py --strict` a salida 0. Qué comprueba cada uno, sus opciones y cómo registrar un caso revisado a mano: `scripts.md`.
 
-**Los scripts no detectan afirmaciones falsas.** Un documento con 0 errores puede decir "solo", "nunca" o "cinco" donde el código dice otra cosa. Por eso, antes de entregar, haz la **revisión de afirmaciones** de `references/claim-review.md`: al menos 10 afirmaciones por documento (15 en el manual) contrastadas con el código, priorizando las absolutas, los conteos, las negativas, las acciones destructivas y las que tienen varios puntos de entrada. Si puedes lanzar subagentes, que la haga un revisor que no redactó el documento. Compara también los hechos que repiten varios documentos, y al corregir uno, búscalo en todos.
+**Los scripts no detectan afirmaciones falsas.** Un documento con 0 errores puede decir "solo", "nunca" o "cinco" donde el código dice otra cosa. Por eso, antes de entregar, haz la **revisión de afirmaciones** de `references/claim-review.md`: al menos 10 afirmaciones por documento (15 en el manual) contrastadas con el código, priorizando las absolutas, los conteos, las negativas, las acciones destructivas y las que tienen varios puntos de entrada. Si tienes la herramienta para lanzar subagentes, la hace **siempre** un revisor que no redactó el documento, aunque seas un subagente o sea un solo documento; tu propia revisión solo vale sin esa herramienta, y el resumen lo dice. Compara también los hechos que repiten varios documentos, y al corregir uno, búscalo en todos.
 
 Revisa además la coherencia de nombres entre documentos y los índices del visor (`_sidebar.md`, `mkdocs.yml`, `docs/README.md`). Si tocaste código, el diff solo puede tener comentarios.
 
@@ -148,7 +148,7 @@ python scripts/check_drift.py "<ruta del proyecto>" --mark-verified all --level 
 - Qué preguntaste y dónde quedó cada respuesta.
 - Los `TODO` y pendientes que quedaron, con sección y responsable.
 - Los conteos de verificación de cada guía (rutas, tablas, controles de permiso, archivos de prueba, requisitos, elementos del inventario) y la salida de los scripts.
-- La revisión de afirmaciones: cuántas se revisaron, cuántas eran falsas y si se corrigieron.
+- La revisión de afirmaciones: quién la hizo, cuántas se revisaron, cuántas eran falsas y si se corrigieron.
 - Qué es *Verificado* y qué solo *Observado*: no digas "las pruebas pasan" si no las ejecutaste.
 - Problemas del código encontrados al documentar (validaciones inconsistentes, permisos solo en la pantalla). Repórtalos, no los arregles.
 

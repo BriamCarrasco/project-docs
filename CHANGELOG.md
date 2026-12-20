@@ -1,5 +1,11 @@
 # Changelog
 
+## [Sin publicar]
+
+### Cambiado
+- La revisión de afirmaciones la hace siempre un revisor independiente cuando se pueden lanzar subagentes, también en un encargo de un solo documento o si quien redacta ya es un subagente. La autorrevisión queda solo para cuando no hay esa herramienta, y el resumen final dice quién revisó.
+- El manual de usuario no menciona rutas de navegación internas (`/library`) en apps móviles o de escritorio; la URL va solo en apps web, donde la persona la ve en el navegador.
+
 ## [2.1.0] — 2026-12-20
 
 ### Agregado
