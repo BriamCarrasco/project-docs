@@ -1,6 +1,6 @@
 # Changelog
 
-## [Sin publicar]
+## [2.1.1] — 2026-12-21
 
 ### Cambiado
 - La revisión de afirmaciones la hace siempre un revisor independiente cuando se pueden lanzar subagentes, también en un encargo de un solo documento o si quien redacta ya es un subagente. La autorrevisión queda solo para cuando no hay esa herramienta, y el resumen final dice quién revisó.
