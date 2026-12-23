@@ -65,7 +65,7 @@
 **Pasos:**
 
 1. Corre los verificadores en modo lectura (ver VALIDATE) y `scan_project.py` una vez hacia una carpeta temporal; lee su índice (`--summary`) y, por documento, solo sus secciones (`scripts.md`).
-2. Identifica el perfil del proyecto (`project-profiles.md`) y compara los documentos que existen con los que el perfil recomienda.
+2. Identifica el perfil del proyecto (`project-profiles.md`) y compara los documentos que existen con los que el perfil recomienda. A cada documento que falta dale su prioridad (`project-profiles.md` § Priorizar): un faltante de prioridad baja no es un hallazgo, es una opción.
 3. Por cada documento existente, compara sus secciones con la estructura de su guía y revisa su sección "Verificación": conteos, evidencia, pendientes.
 4. Haz la revisión de afirmaciones de `claim-review.md`. Sin lista de riesgo del redactor, el revisor la arma: al menos 10 afirmaciones de riesgo por documento (15 en el manual), priorizando las absolutas, los conteos, las negativas, las acciones destructivas y los hechos que repiten varios documentos, más la muestra reproducible de `evidence.py sample`. Si puedes lanzar subagentes, un revisor por grupo de documentos, todos en un mismo turno; un hecho que repiten varios documentos se comprueba una vez. No te fíes de que los scripts den 0 errores: no ven afirmaciones falsas.
 5. Revisa las secciones de supuestos y los pendientes según `evidence.md` § Cuando no se puede preguntar.
@@ -75,7 +75,7 @@
 | Documento | Estado | Hallazgos | Severidad | Recomendación |
 |---|---|---|---|---|
 
-Severidades: **Alta** (afirmación falsa, secreto expuesto, procedimiento que no funciona), **Media** (falta una sección exigida, cobertura incompleta, ancla rota), **Baja** (estilo, enlaces a mejorar). Cada hallazgo cita archivo y línea del documento y del código. Al final, una lista priorizada de acciones y la pregunta de si quiere aplicarlas (eso sería un UPDATE).
+Severidades: **Alta** (afirmación falsa, secreto expuesto, procedimiento que no funciona), **Media** (falta una sección exigida, cobertura incompleta, ancla rota), **Baja** (estilo, enlaces a mejorar). Cada hallazgo cita archivo y línea del documento y del código. Al final, una lista priorizada de acciones (primero corregir lo falso, después los faltantes de prioridad alta; los de prioridad baja, aparte y con su motivo) y la pregunta de si quiere aplicarlas (eso sería un UPDATE).
 
 **Límites:** no modifica documentos, inventarios, manifiesto ni código. No ejecuta pruebas, servicios ni comandos del proyecto.
 

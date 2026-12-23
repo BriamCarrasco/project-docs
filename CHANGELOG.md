@@ -1,5 +1,10 @@
 # Changelog
 
+## [Sin publicar]
+
+### Cambiado
+- La skill recomienda antes de hacer: a cada documento candidato le da una prioridad (alta, media o baja) con un motivo del proyecto (quién lo lee, qué pasa si no existe, si algo más barato lo cubre, si el existente dice algo falso) y su costo estimado (`project-profiles.md` § Priorizar). La opción recomendada de la pregunta de alcance es el núcleo del perfil (uno a tres documentos: arquitectura y manual de usuario en una web empresarial, arquitectura y API en un backend, README y API en una librería, README y manual en una app local-first, el README en un proyecto pequeño), más solo lo de prioridad alta con una señal concreta; nunca «todo» por defecto. La tabla de perfiles reemplaza «requerido» por «núcleo»; los de prioridad baja se ofrecen como «para después» o como una sección de otro documento. Al poner al día, primero los documentos que dicen algo falso. AUDIT ordena los faltantes por prioridad y el resumen final nombra lo que quedó para después.
+
 ## [0.1.0] — 2026-12-23
 
 Primera versión con esta numeración. Las versiones anteriores (1.0.0 a 2.2.0) se retiraron; su historia queda en los commits del repositorio.

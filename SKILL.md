@@ -63,7 +63,7 @@ Si el pedido es ambiguo ("mira la documentación"), pregunta qué modo quiere y 
 | README / CHANGELOG / portada de docs | `README.md`, `CHANGELOG.md` (raíz), `docs/README.md` | `references/readme.md`, `references/decisions-changelog.md` |
 | comentarios / docstrings / JSDoc | en los archivos fuente | `references/code-comments.md` |
 
-**"Documenta el proyecto"** sin más detalle: identifica el perfil del proyecto con `project-profiles.md` (local-first, web empresarial, backend/API, librería/CLI o proyecto pequeño) y propón su conjunto de documentos. Quedan fuera, salvo que se pidan: comentarios en el código (tocan archivos fuente), informe de pruebas (requiere ejecutar pruebas) y ADR retroactivos. **Confirma el alcance antes de empezar** con una pregunta: el perfil y la señal en que te basas, la lista de documentos, tu recomendación, la opción de elegir una parte y, si son 3 o más documentos, el **presupuesto aproximado** de `run_state.py estimate` (llamadas y tokens por documento; es una estimación). Lo que no aplica se omite y se dice en el resumen final.
+**"Documenta el proyecto"** sin más detalle: identifica el perfil del proyecto con `project-profiles.md` (local-first, web empresarial, backend/API, librería/CLI o proyecto pequeño) y propón su conjunto de documentos. Quedan fuera, salvo que se pidan: comentarios en el código (tocan archivos fuente), informe de pruebas (requiere ejecutar pruebas) y ADR retroactivos. **Recomienda antes de hacer.** No todos los documentos valen lo mismo: da a cada candidato una prioridad (**Alta**, **Media** o **Baja**) con un motivo del proyecto (quién lo lee, qué pasa si no existe, si algo más barato lo cubre, si el existente dice algo falso) y su costo estimado (`project-profiles.md` § Priorizar). **Confirma el alcance antes de empezar** con una pregunta: el perfil y la señal en que te basas, la tabla de prioridades, la opción recomendada (el **núcleo** del perfil, uno a tres documentos, como arquitectura y manual de usuario en una web empresarial, más solo lo de prioridad alta con una señal concreta; **nunca «todo» por defecto**), la opción de elegir otros y, si son 3 o más documentos, el **presupuesto aproximado** de `run_state.py estimate` (llamadas y tokens por documento; es una estimación). Lo mismo al pedir «pon al día la documentación» o «complétala»: primero los documentos que hoy dicen algo falso. Lo que no aplica se omite y se dice en el resumen final; lo de prioridad baja se nombra como «para después», con su motivo.
 
 ### Qué leer en cada etapa
 
@@ -153,7 +153,7 @@ Mide el costo con `cost_report.py` (`scripts.md`): consumo por documento, llamad
 
 ### 3.8. Resumen final
 
-- Documentos creados y modificados, con rutas; omitidos y por qué.
+- Documentos creados y modificados, con rutas; omitidos y por qué; los que quedaron «para después», con su prioridad y motivo.
 - Qué preguntaste y dónde quedó cada respuesta.
 - Los `TODO` y pendientes que quedaron, con sección y responsable.
 - Los conteos de verificación de cada guía (rutas, tablas, controles de permiso, archivos de prueba, requisitos, elementos del inventario) y la salida de los scripts.
@@ -173,6 +173,7 @@ Mide el costo con `cost_report.py` (`scripts.md`): consumo por documento, llamad
 - **Confundir audiencias.** El manual de usuario no habla de endpoints ni tablas; el manual técnico no explica cómo hacer clic.
 - **Copiar datos reales.** Ni secretos, ni correos o nombres sacados de seeds, fixtures o logs.
 - **Reescribir de más al actualizar.** En UPDATE se cambia lo afectado por el cambio de código, no todo el documento.
+- **Proponer todos los documentos del perfil.** Cada uno cuesta escribirlo y mantenerlo; recomienda los de prioridad alta y deja el resto como opción, con su motivo.
 - **Ejecutar para comprobar sin permiso.** No instales dependencias, arranques servicios, corras migraciones, despliegues ni restauraciones para verificar un documento sin autorización explícita.
 - **Leer el inventario entero en cada paso.** Escanea una vez y lee extractos (`scripts.md`); el inventario completo queda guardado por si una sección hace falta.
 - **Consultar de a una cosa por llamada.** Cada llamada relee el contexto: agrupa lecturas y búsquedas (`evidence.py snippets`).
