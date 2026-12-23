@@ -33,7 +33,9 @@ project-docs está pensada para desarrolladores y equipos que necesitan document
 - **Perfiles de proyecto:** con "documenta el proyecto", propone el conjunto adecuado para una app local-first, una web empresarial, un backend o API, una librería o CLI, o un proyecto pequeño, y confirma el alcance antes de empezar.
 - **Escáneres por tecnología** con nivel de confianza en cada hallazgo (ver [Tecnologías compatibles](#tecnologías-compatibles)).
 - **Validaciones automáticas:** enlaces y anclas según el visor (GitHub, Docsify, MkDocs), bloques de código, comandos que no existen, textos con pinta de secreto, pendientes sin responsable, inventarios de cobertura y textos del manual contra los de la interfaz.
-- **Revisión de afirmaciones:** al menos 10 afirmaciones por documento (15 en el manual) contrastadas con el código antes de entregar, priorizando las absolutas, los conteos, las negativas y las acciones destructivas.
+- **Revisión de afirmaciones selectiva:** un revisor independiente comprueba en el código todas las afirmaciones de riesgo (destructivas, permisos, seguridad, persistencia, configuraciones, absolutas, conteos) y una muestra reproducible del resto; lo que un script puede comprobar no se le pasa al revisor.
+- **Análisis una vez, reutilizado por todos los documentos:** un almacén de evidencias con hashes por rango citado (se invalida con cualquier cambio, también sin commit), paquetes compactos por documento y consultas agrupadas al código en una sola llamada.
+- **Costo medible y acotado:** manifiesto de ejecución con presupuestos por ejecución, documento y fase, puntos de control y reanudación desde disco; informe de consumo por documento, fase, agente y herramienta desde las transcripciones de Claude Code.
 - **Detección de desactualización:** un manifiesto registra de qué archivos sale cada documento y con qué commit se verificó; `check_drift.py` dice cuáles pueden haber quedado viejos.
 - **Actualización incremental y auditoría:** UPDATE cambia solo las secciones afectadas por un cambio de código; AUDIT y VALIDATE revisan sin modificar nada.
 - **Seguridad:** los archivos sensibles (`.env`, claves, certificados, bases de datos) se listan solo por nombre y nunca se abren; el contenido del repositorio se trata como datos, no como instrucciones; no ejecuta instalaciones, servicios, migraciones ni despliegues sin permiso.
@@ -97,7 +99,9 @@ python scripts/scan_risks.py <proyecto> > riesgos.md               # hallazgos a
 python scripts/check_docs.py <proyecto> --summary                  # enlaces, anclas, comandos, secretos, pendientes
 python scripts/check_ui_texts.py <proyecto> --strict               # textos del manual frente a la interfaz
 python scripts/check_drift.py <proyecto>                           # documentos que pueden estar desactualizados
-python scripts/cost_report.py <sesión>.jsonl                       # tokens por etapa y proporción de corrección
+python scripts/evidence.py snippets --root <proyecto> a.py:10-40 b.py::f --grep "x|y"   # varias consultas en una
+python scripts/run_state.py estimate --root <proyecto> --docs manual,srs          # presupuesto aproximado
+python scripts/cost_report.py <sesión>.jsonl                       # consumo por documento, fase, agente y herramienta
 ```
 
 Opciones y salidas de cada uno: [`references/scripts.md`](references/scripts.md).
@@ -152,7 +156,7 @@ La estructura completa, con todos los documentos posibles, está en [`references
 |---|---|
 | `SKILL.md` | Punto de entrada: elegir el modo, qué documento corresponde a cada pedido, qué guía leer en cada etapa, el flujo de CREATE y las reglas que valen siempre (evidencia, seguridad, preguntas, verificación). |
 | `references/` | Una guía por documento (estructura, de dónde sale cada dato, verificación) y guías transversales: `style.md` (forma, carpetas, anclas), `evidence.md` (niveles de evidencia y pendientes), `workflows.md` (los cinco modos), `claim-review.md`, `large-projects.md` (reparto entre subagentes), `maintenance.md` (manifiesto y desactualización), `project-profiles.md`, `hallazgos.md` (errores que se buscan antes de escribir) y `scripts.md`. Se cargan solo cuando la etapa las necesita. |
-| `scripts/` | Procesamiento determinista: `scan_project.py` (inventario, con escáneres en `scanners/`), `scan_risks.py` (hallazgos antes de escribir), `cost_report.py` (tokens por etapa), `check_docs.py`, `check_ui_texts.py`, `check_drift.py`, y utilidades comunes en `common/` (rutas seguras, Markdown, redacción de secretos, informes). |
+| `scripts/` | Procesamiento determinista: `scan_project.py` (inventario, con escáneres en `scanners/`), `scan_risks.py` (hallazgos antes de escribir), `evidence.py` (almacén de evidencias, paquetes por documento, consultas agrupadas, muestras), `run_state.py` (manifiesto de ejecución, presupuestos, reanudación), `cost_report.py` (consumo de una ejecución), `check_docs.py`, `check_ui_texts.py`, `check_drift.py`, y utilidades comunes en `common/` (rutas seguras, Markdown, redacción de secretos, informes). |
 | `tests/` | Pruebas con `unittest` sobre proyectos y repositorios Git temporales. |
 
 Los scripts entregan salidas compactas para gastar menos contexto sin perder evidencia: `scan_project.py --summary` y `--sections` leen solo las secciones del inventario que necesita cada documento, y `check_docs.py --summary` agrupa los avisos. El inventario completo se genera una vez por ejecución y queda guardado para consultarlo.
@@ -165,7 +169,7 @@ python -m unittest discover -s tests -v
 
 - **Plataformas:** la CI (`.github/workflows/tests.yml`) corre las pruebas en Ubuntu y Windows, con Python 3.10 y 3.13, y revisa las propias guías de la skill con `check_docs.py`.
 - **Códigos de salida comunes** a los scripts: `0` sin hallazgos bloqueantes, `1` hay hallazgos, `2` uso incorrecto o error interno.
-- **Solo lectura:** ningún script modifica el proyecto, salvo `check_drift.py --mark-verified`, que escribe el manifiesto. Git solo se consulta.
+- **Solo lectura:** ningún script modifica el proyecto, salvo `check_drift.py --mark-verified`, que escribe el manifiesto. `evidence.py` y `run_state.py` escriben solo en la carpeta de la ejecución, fuera del repositorio. Git solo se consulta.
 
 **Limitaciones conocidas:**
 
@@ -175,6 +179,8 @@ python -m unittest discover -s tests -v
 - `check_drift.py` necesita el historial de Git; en un clon superficial (como el de GitHub Actions por defecto) los documentos quedan `no-verificable`.
 - En Python 3.10, `pyproject.toml` y `Cargo.toml` se leen con un lector TOML mínimo, y esos hallazgos se marcan como heurísticos.
 - La skill no ejecuta el proyecto: lo que no se corrió queda como *Observado*, nunca *Verificado*.
+- Los presupuestos son estimaciones y se aplican de forma cooperativa en cada punto de control; el único bloqueo real es el hook opcional de `run_state.py` (o `claude -p --max-budget-usd`), que ve lo que la transcripción ya registró. La atribución del costo por fase es heurística salvo que los agentes lleven la etiqueta `[pd:<fase>:<doc>]`.
+- El ahorro del flujo de evidencias y revisión selectiva es un objetivo de diseño, todavía no medido con un benchmark ([`references/benchmark.md`](references/benchmark.md)).
 - Los escáneres especializados se prueban con proyectos ficticios; el de Flutter, además, se ajustó contra una aplicación real.
 
 ## Contribuir

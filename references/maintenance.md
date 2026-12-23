@@ -8,6 +8,7 @@
 - [El manifiesto](#el-manifiesto)
 - [Línea base](#línea-base)
 - [Detectar documentos desactualizables](#detectar-documentos-desactualizables)
+- [Evidencias entre ejecuciones](#evidencias-entre-ejecuciones)
 - [Migrar inventarios de la versión anterior](#migrar-inventarios-de-la-versión-anterior)
 - [Verificación](#verificación)
 
@@ -72,6 +73,15 @@ python scripts/check_drift.py "<proyecto>"
 Salida: `0` si todos están `sin-cambios`, `1` si alguno necesita revisión, `2` si falta el manifiesto o es inválido. Con `--json`, cada documento trae la lista de archivos cambiados y dónde.
 
 El script solo consulta Git (`diff`, `status`, `ls-files`, `cat-file`); no hace `fetch`, `checkout`, `add` ni toca el índice.
+
+## Evidencias entre ejecuciones
+
+El almacén de evidencias (`evidence.py`, `hallazgos.md` § 2) vive en la carpeta de la ejecución, fuera del repositorio. Si el equipo actualiza la documentación seguido, puede conservarlo para que la próxima actualización no investigue de nuevo lo que no cambió:
+
+- fuera del repositorio, en una carpeta estable del equipo, o
+- versionado como `docs/.evidencias.jsonl`, con la aprobación del usuario: se comparte con la documentación, así que conviene registrar los hechos sin extracto (los extractos se redactan, pero son código copiado).
+
+En el UPDATE siguiente, `evidence.py check --root <proyecto>` dice qué hechos cambiaron (por hash del rango citado, también sin commit) y qué documentos los usan; complementa a `check_drift.py`, que trabaja por documento y por commit. Un hecho viejo se vuelve a comprobar en el código antes de usarlo.
 
 ## Migrar inventarios de la versión anterior
 

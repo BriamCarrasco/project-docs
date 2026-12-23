@@ -1,7 +1,7 @@
 # Revisión de afirmaciones contra el código
 
 **Para quién:** el coordinador al cerrar un CREATE o un UPDATE grande, y quien hace un AUDIT.
-**Objetivo:** confirmar que no quedan afirmaciones falsas antes de entregar. Los scripts no las ven. La revisión final es una confirmación, no el filtro principal: los errores se buscan antes de escribir (`hallazgos.md`), y si esta revisión encuentra muchos, el proceso falló antes (§ Meta).
+**Objetivo:** confirmar que no quedan afirmaciones falsas antes de entregar, revisando con un lector independiente lo que tiene riesgo y una muestra de lo demás, no el documento entero dos veces. La revisión final es una confirmación, no el filtro principal: los errores se buscan antes de escribir (`hallazgos.md`), y si esta revisión encuentra muchos, el proceso falló antes (§ Meta).
 **Cuándo:** siempre antes de entregar, después de `check_docs.py` y `check_ui_texts.py`. Es obligatoria en CREATE.
 
 ## Por qué no bastan los scripts
@@ -12,16 +12,24 @@ Un manual puede citar el mensaje exacto "«*título*» archivado" y afirmar que 
 
 En una prueba real, siete documentos con 0 errores y 0 advertencias tenían 10 afirmaciones falsas entre 180 revisadas. Todas se encontraron leyendo el código.
 
+## Qué comprueba un script y qué un revisor
+
+Antes de pasar nada a un revisor, los scripts comprueban lo que se puede comprobar sin interpretar: citas `archivo:línea`, enlaces y anclas, comandos `npm run`/`make`, inventarios de cobertura (`check_docs.py`), textos de la interfaz (`check_ui_texts.py`), hechos con su fuente cambiada (`evidence.py check`) y conteos que salen del inventario. El revisor no repite esas comprobaciones: se ocupa del **significado**.
+
 ## Quién revisa
 
-Lo ideal es un revisor **independiente** de quien redactó: un subagente nuevo que no vea el razonamiento del redactor y que lea el documento terminado y el código. Quien redactó tiende a releer lo que quiso decir y no lo que escribió.
+Las afirmaciones de riesgo las revisa un lector **independiente** de quien redactó: un subagente que no vea el razonamiento del redactor y que lea el código por su cuenta. Quien redactó tiende a releer lo que quiso decir y no lo que escribió.
 
-- **Con subagentes:** si tienes la herramienta para lanzarlos, el revisor independiente es **obligatorio**, aunque tú mismo seas un subagente o el encargo sea un solo documento. Revisar tu propio documento no lo reemplaza. Un revisor por cada documento grande o por cada par de documentos chicos, todos en un mismo turno. No le pases tus conclusiones ni el razonamiento del redactor: solo el documento, su guía, el proyecto y la ruta de los hechos compartidos para comparar. Cada afirmación la comprueba en el código, aunque coincida con un hecho compartido.
-- **Sin subagentes** (solo si no tienes la herramienta para lanzarlos): hazlo tú, documento por documento, abriendo el código de cada afirmación. No te fíes de lo que recuerdas de la redacción. El resumen final dice que la revisión no fue independiente y por qué.
+- **Con subagentes:** si tienes la herramienta para lanzarlos, el revisor independiente es **obligatorio** para las afirmaciones de riesgo, aunque tú mismo seas un subagente o el encargo sea un solo documento. Un revisor por **grupo de documentos** que comparten evidencia (o uno solo, si son pocos), todos en un mismo turno. Recibe las afirmaciones identificadas, sus referencias y el acceso al código; no tus conclusiones.
+- **Sin subagentes** (solo si no tienes la herramienta): hazlo tú, abriendo el código de cada afirmación. El resumen final dice que la revisión no fue independiente y por qué.
 
 ## Qué revisar
 
-Toma al menos **10 afirmaciones por documento**, o 15 en un manual de usuario, repartidas por todo el texto y no solo el principio. Parte de la **lista de afirmaciones de riesgo** que devolvió el redactor (`hallazgos.md` § 4): compruébala y agrega afirmaciones que no estén en ella, porque lo que el redactor no vio como riesgo es justo lo que falla. Prioriza las afirmaciones más propensas a error, porque son las que los redactores aciertan menos:
+1. **Todas las afirmaciones de riesgo** del redactor (`hallazgos.md` § 4) y de los hechos `risk: true` que el documento usa: acciones destructivas, permisos, seguridad, persistencia, configuraciones, excepciones y los demás tipos de la tabla. Un hecho del almacén que ya está `model-verified` y no cambió (`evidence.py check`) no se audita de nuevo: se comprueba solo que el documento lo diga igual que el registro y en el mismo contexto.
+2. **Una muestra reproducible** de las demás líneas, para encontrar lo que el redactor no vio como riesgo: `evidence.py sample <documento> --n 5 --seed <id de la ejecución> --exclude <líneas de la lista de riesgo>` (8 en un manual de usuario). La misma semilla da la misma muestra: otra persona puede repetirla.
+3. Toda sección "Supuestos", "Pendientes" o `TODO` (abajo).
+
+Con menos de 10 afirmaciones de riesgo en un documento grande, sospecha de la lista: amplía la muestra a 10. Prioriza los tipos más propensos a error, que son los que los redactores aciertan menos:
 
 | Tipo | Ejemplo | Cómo se comprueba |
 |---|---|---|
@@ -40,33 +48,33 @@ Toma al menos **10 afirmaciones por documento**, o 15 en un manual de usuario, r
 | **Válidas solo con una configuración** | "Al renombrar un cliente, sus reservas se actualizan" (solo con la implementación en memoria) | Abre cada implementación de la función (`scan_risks.py` § not-implemented) y cada valor de la variable que la cambia. |
 | **Hechos que repiten varios documentos** | La ruta de la base, la versión del esquema, el comportamiento sin un componente opcional | Compara lo que dice cada documento (ver § Hechos compartidos). |
 
-Además de la muestra, revisa toda sección "Supuestos", "Pendientes" o `TODO`: lo que el código responde no es un supuesto, y una recomendación no es un hecho (`evidence.md` § Cuando no se puede preguntar).
+Además, revisa toda sección "Supuestos", "Pendientes" o `TODO`: lo que el código responde no es un supuesto, y una recomendación no es un hecho (`evidence.md` § Cuando no se puede preguntar).
 
 ## Hechos compartidos
 
 Cuando varios documentos repiten un mismo hecho, revisa que digan lo mismo:
 
-1. Arma la lista de los hechos que aparecen en más de un documento: rutas de datos, versiones, límites, qué pasa sin un componente opcional, qué se pierde al borrar algo, qué plataformas se publican.
-2. Compara lo que dice cada documento con el código.
-3. **Al corregir un hecho, búscalo en todos los documentos**, no solo en el que lo reportó: `grep -rn "<palabra clave>" docs/`. Un hecho corregido en un solo lugar deja una contradicción nueva.
+1. Agrupa los hechos que aparecen en más de un documento (rutas de datos, versiones, límites, qué pasa sin un componente opcional, qué se pierde al borrar algo, qué plataformas se publican). Con almacén, son los registros con varios `consumers` o cuyo ID aparece en varios documentos.
+2. Comprueba el hecho **una vez** en el código y, en cada documento, solo que lo diga igual y en el contexto correcto (la misma condición, la misma plataforma). No repitas la auditoría completa del hecho por cada documento.
+3. **Al corregir un hecho, búscalo en todos los documentos**, no solo en el que lo reportó: `grep -rn "<ID o palabra clave>" docs/`. Un hecho corregido en un solo lugar deja una contradicción nueva.
 
 ## Formato del encargo al revisor
 
 ```text
-Revisa (solo lectura) <documento> del proyecto en <ruta absoluta>.
-Guía del documento: <skill>/references/<guía>.md; lee también style.md y evidence.md.
-Hechos compartidos, para comparar (no para darlos por ciertos):
-python <skill>/scripts/scan_project.py --from <temp>/inventario.md --sections facts
-No modifiques archivos, no ejecutes builds, pruebas ni servicios, no abras archivos sensibles: <lista>.
+[pd:review:<doc>] Revisa (solo lectura) las afirmaciones de <documentos> del proyecto en <ruta absoluta>.
+Afirmaciones de riesgo de cada redactor: <run>/tasks/<id>.json (campo de afirmaciones de riesgo).
+Hechos que usan, para comparar (no para darlos por ciertos):
+  python <skill>/scripts/evidence.py pack <run>/evidence.jsonl --root <proyecto> --doc <doc>
+Muestra adicional: python <skill>/scripts/evidence.py sample <documento> --n <5|8> --seed <run> --exclude <líneas>
+Para abrir el código, en tandas: python <skill>/scripts/evidence.py snippets --root <proyecto> <ruta:a-b> ...
+Lee del documento solo las líneas de cada afirmación y su párrafo, no el documento entero.
+No modifiques archivos, no ejecutes builds, pruebas ni servicios, no abras archivos sensibles.
 
-1. Compara las secciones del documento con las de su guía.
-2. Contrasta al menos <10|15> afirmaciones con el código, priorizando los tipos de
-   <skill>/references/claim-review.md § Qué revisar. Para cada una: línea del documento, OK o FALSA,
-   archivo:línea del código.
-3. Revisa las secciones de supuestos y pendientes: qué responde el código, qué es una recomendación
-   y qué falta de verdad.
-Responde con una tabla | Hallazgo | Severidad | Doc:línea | Código archivo:línea | Corrección | y la lista
-de afirmaciones revisadas.
+1. Cada afirmación de riesgo y de la muestra: OK o FALSA, con archivo:línea del código. Compruébala en el código
+   aunque coincida con un hecho del almacén. Busca las variantes (otras implementaciones, otras entradas).
+2. Las secciones de supuestos y pendientes: qué responde el código, qué es una recomendación y qué falta.
+Escribe <run>/tasks/rev-<doc>.json con | Hallazgo | Severidad | Doc:línea | Código archivo:línea | Corrección | y
+la lista de afirmaciones revisadas. Responde solo la ruta y una línea: N revisadas, M falsas.
 ```
 
 Severidades, iguales que en AUDIT: **Alta** si la afirmación es falsa o el procedimiento no funciona, **Media** si falta algo que la guía exige o la información está incompleta, **Baja** si es de estilo.
@@ -79,17 +87,20 @@ Si la revisión encuentra **más de ~5 %** de afirmaciones falsas en un document
 |---|---|---|
 | citas de línea fuera del archivo | el redactor no corrió `check_docs.py --files` | exigirlo en el encargo |
 | comportamientos de una sola configuración | la pasada de hallazgos | revisar `not-implemented` y `env-defaults` de `scan_risks.py` |
-| el mismo hecho mal en varios documentos | la verificación de hechos compartidos | hacerla revisar antes de repartir |
+| el mismo hecho mal en varios documentos | el hecho no estaba en el almacén, o no tenía `risk` | registrarlo con su condición y marcarlo `risk` para que se revise antes de repartir |
+| afirmaciones fuera de la lista de riesgo (las encontró la muestra) | la lista de riesgo del redactor | ampliar la muestra en ese tipo de documento y nombrar el tipo en el encargo |
 | absolutas y conteos | comprobar al escribir | pedir la lista de afirmaciones de riesgo |
 | filas o IDs que ya cambiaron | el orden de las etapas | esperar a que lo que alimenta al documento esté corregido |
 
-`cost_report.py` mide cuánto costó la corrección; la meta es que quede bajo ~5 % de los tokens.
+`cost_report.py` mide el consumo por documento y la proporción de corrección (métrica secundaria).
 
 ## Después de la revisión
 
 - **Comprueba cada hallazgo antes de corregir.** El revisor también se equivoca: puede contar mal, leer una rama que no corresponde o confundir una llamada interna con una prueba. Abre el código que cita y confirma la diferencia. Un hallazgo que no se confirma no se aplica; si muestra que el texto se presta a confusión, aclara el texto.
 - **Quién corrige:** el redactor del documento, reanudado con un mensaje que lleva la ruta de la lista de hallazgos (no los hallazgos copiados): ya tiene el contexto. Un agente nuevo vuelve a leer todo.
-- **En CREATE y UPDATE:** corrige cada afirmación falsa, y en cada corrección busca el mismo hecho en los demás documentos. Si la diferencia entre el documento y el código es un **bug del código**, no la conviertas en supuesto: documenta lo que hace hoy la aplicación, marca el punto *En revisión* y repórtalo en el resumen final.
+- **Parches localizados:** se corrige la línea o el párrafo afectado con `Edit`; no se regenera el documento ni se reescriben secciones que siguen siendo ciertas. Después, `check_docs.py --files` sobre lo tocado.
+- **En CREATE y UPDATE:** corrige cada afirmación falsa. Si la corrección cambia un hecho del almacén, corrígelo ahí (`add --replace`) y llévalo a todos sus consumidores: el campo `consumers` y `grep -rn "<ID>" docs/` dicen dónde está. Si la diferencia entre el documento y el código es un **bug del código**, no la conviertas en supuesto: documenta lo que hace hoy la aplicación, marca el punto *En revisión* y repórtalo en el resumen final.
 - **En AUDIT:** informa los hallazgos; no corrijas nada.
 - **En el resumen final,** da la cifra: "N afirmaciones revisadas, M falsas, todas corregidas", quién revisó (revisor independiente o tú, y por qué) y cuántos hallazgos del revisor no se confirmaron.
+- **No se repite una revisión completa:** un documento ya revisado solo se vuelve a revisar en las líneas que cambiaron.
 - **Si un revisor se corta** (límite de uso, error de la API), reanúdalo con un mensaje en vez de lanzar uno nuevo: conserva lo que ya revisó. Un resultado de 0 errores en los scripts no reemplaza esta cifra.

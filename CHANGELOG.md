@@ -1,5 +1,26 @@
 # Changelog
 
+## [Sin publicar]
+
+El consumo se ataca donde está, no en las correcciones. En una sesión medida, más de 1 000 de las 1 196 llamadas al modelo eran consultas de una sola búsqueda o lectura, cada una releyendo un contexto con mediana de 135 k tokens; la lectura de caché (177 M) era casi todo el volumen y la corrección, cerca del 3 %. Este flujo analiza una vez, reutiliza la evidencia, agrupa las consultas y revisa solo lo que tiene riesgo. Las reducciones son metas de diseño, todavía no medidas (`references/benchmark.md`).
+
+### Agregado
+- `evidence.py`: almacén de evidencias en JSONL (hechos, hallazgos y términos del catálogo, con dominio, fuente, rango o símbolo, hashes, condición, estado, consumidores, dependencias y riesgo). `check` invalida por hash del rango citado, también con cambios sin commit, y propaga a lo que depende; `pack` arma el paquete de un documento; `snippets` trae varios rangos, símbolos y patrones en una sola llamada; `sample` da una muestra reproducible de afirmaciones; `verify` registra quién comprobó un hecho. Rechaza archivos sensibles y redacta secretos.
+- `run_state.py`: manifiesto de ejecución (versión de la skill, snapshot, documentos, tareas, dependencias, salidas con hash, pendientes), presupuestos estimados por ejecución, documento y fase, puntos de control con las transcripciones, reanudación desde disco y un hook `PreToolUse` opcional que bloquea lanzar agentes con el presupuesto agotado. No deja marcar como verificado un documento incompleto.
+- `cost_report.py`: entrada no cacheada, creación y lectura de caché y salida por separado; totales por fase (exploración, redacción, coordinación, revisión, corrección, integración y desconocida), documento, modelo y agente; llamadas al modelo y a herramientas, agentes y reanudaciones; tamaño de contexto por llamada (mediana, p95, máximo); herramientas y volumen de resultados; lecturas repetidas y archivos leídos por varios agentes; consumo por documento entregado; costo ponderado con `--rates`; `--compare` entre dos ejecuciones; etiquetas explícitas `[pd:<fase>:<doc>]` y cobertura de la atribución.
+- `references/benchmark.md`: línea base histórica, metas, protocolo y comandos para comparar versiones.
+
+### Cambiado
+- Flujo de proyectos grandes (`large-projects.md`): presupuesto en la pregunta de alcance, análisis una vez por dominio, redactores agrupados por evidencia compartida con un paquete por documento, resultados en archivos y no en el chat del coordinador, puntos de control y reanudación. El coordinador gestiona el flujo y no investiga.
+- Revisión (`claim-review.md`): primero lo determinista; el revisor independiente comprueba todas las afirmaciones de riesgo y una muestra reproducible del resto, por grupo de documentos; un hecho repetido se comprueba una vez; correcciones con parches localizados y propagación a los consumidores del hecho. Reemplaza el mínimo fijo de 10 o 15 afirmaciones por documento.
+- Hechos y hallazgos (`hallazgos.md`): van al almacén en lugar de las secciones del inventario; antes de repartir se revisan solo los marcados de riesgo; la muestra temprana solo con motivo.
+- `SKILL.md`: tamaño del flujo según el pedido, consultas agrupadas, paquetes por documento y el costo por documento en el resumen final.
+- `cost_report.py`: la métrica principal es el consumo por documento entregado; la proporción de corrección pasa a secundaria. La descripción sin coincidencias ya no se cuenta como redacción, sino como desconocida. El JSON cambió (`schema: 2`).
+
+### Corregido
+- `cost_report.py`: los mensajes que una sesión ramificada copia de su origen se contaban como gasto propio, y un subagente compartido entre dos sesiones se podía contar dos veces. En la sesión medida eran 0,2 M de entrada nueva, 8,8 M de lectura de caché y 80 k de salida.
+- `cost_report.py`: un subagente cuya descripción nombra una revisión en cualquier parte (no solo al inicio) cuenta como revisión, y las ediciones de la sesión principal a documentos de `docs/` después de lanzar un revisor cuentan como corrección. Antes, las correcciones que hacía la sesión principal quedaban como coordinación.
+
 ## [2.2.0] — 2026-12-22
 
 Los errores se buscan antes de escribir, no en la revisión final. En una documentación de 12 documentos, la revisión final encontró un 22 % de afirmaciones falsas y corregirlas costó cerca del 15 % de los tokens; casi todas se podían ver antes de redactar.
