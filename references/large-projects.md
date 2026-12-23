@@ -110,6 +110,9 @@ Cómo leer el código (cada carácter que traes se vuelve a pagar en cada llamad
   No uses cat, type, Get-Content ni sed sin rango sobre código: un archivo completo solo si tiene menos de
   ~150 líneas. Nunca varios archivos completos en una llamada ni salidas cortadas con head -c.
   No releas un archivo o rango que ya leíste salvo que haya cambiado.
+  Excepción: la lógica de permisos, acciones destructivas, validaciones y persistencia que tu documento
+  describe se lee COMPLETA (snippets <ruta>::<función>), del lado del servidor y del cliente. El mapa sirve para
+  ubicar qué abrir, no para dar esa lógica por revisada: ahí están los bugs.
 Lo que compruebes y otro documento pueda repetir (una ruta, un límite, quién puede hacer qué, qué se borra),
 escríbelo en <run>/tasks/<id>.facts.json: una lista de {"claim", "domain", "source", "lines" o "symbol",
 "condition", "status": "heuristic", "consumers", "risk"}. No escribas en el almacén: lo agrega el coordinador.
@@ -126,9 +129,13 @@ Antes de entregar: check_docs.py --files <tu archivo> con 0 errores.
 
 Escribe los documentos con la herramienta de edición (Edit o Write), con parches localizados; no los reescribas
 enteros por consola salvo que sean nuevos.
+Si al leer ves algo que parece un error del código (la pantalla ofrece lo que el servidor rechaza, un permiso
+que solo se valida en el cliente, una validación distinta en dos lugares, un dato que se pierde, un script que
+no hace lo que dice), no lo arregles ni lo calles: anótalo y documenta lo que el código hace hoy, *En revisión*.
 Al terminar, escribe <run>/tasks/<id>.json con: outputs, secciones omitidas y por qué, contradicciones (ID → qué
 dice el código, archivo:línea), afirmaciones de riesgo [{line, claim, source}], preguntas (qué encontraste, dónde,
-respuesta que sugiere el código). Responde solo: la ruta de ese archivo y una línea de estado.
+respuesta que sugiere el código), problemas_del_codigo [{que_hace, donde (archivo:línea), por_que_parece_error,
+efecto, severidad}]. Responde solo: la ruta de ese archivo y una línea de estado.
 ```
 
 Elige una de las dos líneas entre `< >` y borra la otra.
@@ -137,7 +144,7 @@ Elige una de las dos líneas entre `< >` y borra la otra.
 
 Gestiona el flujo: alcance, dependencias, permisos, estado, presupuesto y excepciones. **No lee código fuente** —ni con `cat` ni con `grep` ni abriendo resultados guardados de herramientas— **ni documentos completos.** Lo que necesita saber del código viene en el inventario, el paquete o el `tasks/<id>.json` de un agente. Para resolver una contradicción concreta, un `snippets` del rango en disputa. Si para planificar le falta algo del código, lo pide a un agente o lo deja como pregunta. Su contexto se paga en cada una de sus llamadas, durante toda la ejecución.
 
-- Lee de cada `<run>/tasks/<id>.json` los campos que necesita (contradicciones, preguntas), no el documento.
+- Lee de cada `<run>/tasks/<id>.json` los campos que necesita (contradicciones, preguntas, problemas del código), no el documento.
 - Resuelve las contradicciones en el almacén (`evidence.py add --replace` con la fuente correcta) y avisa a los redactores que siguen activos.
 - Al cerrar la etapa, agrega los hechos de los redactores en una llamada: `evidence.py add <run>/evidence.jsonl --root <proyecto> --file <run>/tasks/w-a.facts.json --file <run>/tasks/w-b.facts.json --skip-invalid`. Los repetidos idénticos se ignoran y los inválidos se listan sin frenar al resto. Los que no son de riesgo se marcan como leídos en el código por el redactor (`evidence.py verify … --status model-verified --by w-<id>`); los de riesgo, solo después de que el revisor los confirme (`--by rev-<id>`).
 - Actualiza el estado: `run_state.py task "<run>" --id w-manual --status done --outputs docs/10-usuario/MANUAL-DE-USUARIO.md`.
@@ -164,7 +171,7 @@ python <skill>/scripts/evidence.py check "<run>/evidence.jsonl" --root "<proyect
 
 ## Cierre
 
-1. Junta las preguntas de los `tasks/*.json`, quita las repetidas y hazlas en una tanda (`SKILL.md` § 3.5).
+1. Junta las preguntas de los `tasks/*.json`, quita las repetidas y hazlas en una tanda (`SKILL.md` § 3.5). Junta también los `problemas_del_codigo` de redactores y revisores, sin repetidos: los que dependen de una decisión («¿es intencional?») van a esa tanda; todos van al resumen final.
 2. Verificación determinista: `check_docs.py`, `check_ui_texts.py --strict` si hay manual, y `evidence.py check`. Lo que un script puede comprobar no se manda a un revisor.
 3. Coherencia entre documentos: los hechos repetidos llevan su ID (`H3`): `grep -rn "H3" docs/` muestra cada lugar. Nombres de roles, módulos y estados iguales al catálogo; cada requisito con su prueba o la ausencia dicha; matriz de permisos y API de acuerdo; enlaces entre documentos.
 4. **Revisión selectiva** (`claim-review.md`): un revisor independiente por grupo de documentos, en un solo turno, que parte de las afirmaciones de riesgo y de una muestra reproducible. Un documento no se revisa dos veces salvo que haya cambiado después de la revisión.

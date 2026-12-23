@@ -75,8 +75,11 @@ No modifiques archivos, no ejecutes builds, pruebas ni servicios, no abras archi
 1. Cada afirmación de riesgo y de la muestra: OK o FALSA, con archivo:línea del código. Compruébala en el código
    aunque coincida con un hecho del almacén. Busca las variantes (otras implementaciones, otras entradas).
 2. Las secciones de supuestos y pendientes: qué responde el código, qué es una recomendación y qué falta.
-Escribe <run>/tasks/rev-<doc>.json con | Hallazgo | Severidad | Doc:línea | Código archivo:línea | Corrección | y
-la lista de afirmaciones revisadas. Responde solo la ruta y una línea: N revisadas, M falsas.
+3. Aparte de las afirmaciones: lo que al leer el código parezca un error del código (no del documento), con
+   qué hace hoy, archivo:línea, por qué parece un error y su efecto. No lo cuentes como afirmación falsa.
+Escribe <run>/tasks/rev-<doc>.json con | Hallazgo | Severidad | Doc:línea | Código archivo:línea | Corrección |,
+la lista de afirmaciones revisadas y problemas_del_codigo. Responde solo la ruta y una línea: N revisadas,
+M falsas, K problemas del código.
 ```
 
 Severidades, iguales que en AUDIT: **Alta** si la afirmación es falsa o el procedimiento no funciona, **Media** si falta algo que la guía exige o la información está incompleta, **Baja** si es de estilo.

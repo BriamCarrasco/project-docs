@@ -104,7 +104,7 @@ El inventario lista los **archivos sensibles** y de datos (`.env`, claves, certi
 
 Lee primero `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING` y `docs/convenciones.md` si existen, y el índice de la documentación existente (`docs/README.md`, `_sidebar.md`, `mkdocs.yml`) para conocer su estilo, nombres y visor (Docsify, MkDocs, GitHub). La lectura es proporcional al alcance: lee completos los documentos que vas a escribir o completar y los que tratan el mismo tema; del resto, basta el índice y los títulos. Después, lo que pida cada guía en su tabla "De dónde sale cada dato".
 
-**Cada llamada al modelo vuelve a leer todo el contexto**, así que el costo crece con el número de consultas. Elige rutas y rangos con el inventario y búsquedas locales, y trae el código **en tandas**: `evidence.py outline` da el mapa de varios archivos (definiciones y textos visibles, con su línea) y `evidence.py snippets` devuelve varios rangos, símbolos y patrones en una sola llamada (`scripts.md`). Un archivo completo, solo si es corto (menos de ~150 líneas); nunca varios archivos enteros en una llamada. No consultes de a un `grep` ni de a un archivo cuando sabes que vas a necesitar varios. No vuelvas a leer lo que ya leíste en esta ejecución salvo que haya cambiado (`scripts.md` § Reutilizar resultados).
+**Cada llamada al modelo vuelve a leer todo el contexto**, así que el costo crece con el número de consultas. Elige rutas y rangos con el inventario y búsquedas locales, y trae el código **en tandas**: `evidence.py outline` da el mapa de varios archivos (definiciones y textos visibles, con su línea) y `evidence.py snippets` devuelve varios rangos, símbolos y patrones en una sola llamada (`scripts.md`). Un archivo completo, solo si es corto (menos de ~150 líneas); nunca varios archivos enteros en una llamada. **Excepción:** la lógica de permisos, acciones destructivas, validaciones y persistencia que el documento describe se lee completa, en servidor y cliente: ahí aparecen los bugs, y el mapa no los muestra. No consultes de a un `grep` ni de a un archivo cuando sabes que vas a necesitar varios. No vuelvas a leer lo que ya leíste en esta ejecución salvo que haya cambiado (`scripts.md` § Reutilizar resultados).
 
 ### 3.3. Documentación existente: completar, no reemplazar
 
@@ -160,7 +160,7 @@ Mide el costo con `cost_report.py` (`scripts.md`): consumo por documento, llamad
 - La revisión de afirmaciones: quién la hizo, cuántas de riesgo y cuántas de la muestra se revisaron, cuántas eran falsas y si se corrigieron. Si pasan de ~5 %, qué etapa anterior falló (`claim-review.md` § Meta).
 - El costo (`cost_report.py`): consumo por documento entregado (entrada nueva, lectura de caché, salida), llamadas, las fases que más consumieron y, si hubo presupuesto, cómo quedó frente a él. La proporción de corrección, como dato secundario.
 - Qué es *Verificado* y qué solo *Observado*: no digas "las pruebas pasan" si no las ejecutaste.
-- Problemas del código encontrados al documentar (validaciones inconsistentes, permisos solo en la pantalla). Repórtalos, no los arregles.
+- Problemas del código encontrados al documentar (validaciones inconsistentes, permisos solo en la pantalla), los de la pasada de hallazgos y los `problemas_del_codigo` de redactores y revisores, sin repetidos, con archivo:línea, efecto y severidad. Repórtalos, no los arregles.
 
 ## 4. Errores a evitar
 

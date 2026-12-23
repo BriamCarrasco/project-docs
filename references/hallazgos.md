@@ -52,7 +52,7 @@ Los hechos, los hallazgos y el catálogo van a **un solo almacén**, `<run>/evid
 - **Una afirmación por registro**, con dominio, fuente relativa, rango (`lines`) o símbolo, **condición** y documentos consumidores. El script calcula los hashes de la fuente y del rango; nunca se escriben a mano.
 - **El estado dice cómo se sabe**, y no sube solo: `deterministic` (lo leyó un script), `heuristic` (un patrón: confírmalo), `unverified` (no se comprobó). `model-verified` y `human-confirmed` solo se ponen con `evidence.py verify --by <quién>`. Tener una cita no prueba que la afirmación sea cierta.
 - **`risk: true`** en los destructivos, permisos, persistencia, seguridad, configuraciones y excepciones: son los que revisa un revisor independiente (`claim-review.md`).
-- Un posible bug se registra como hallazgo, va a la tanda de preguntas y se documenta como lo que hace hoy el código, *En revisión*.
+- Un posible bug se registra como hallazgo, va a la tanda de preguntas y se documenta como lo que hace hoy el código, *En revisión*. Los que encuentren después los redactores y revisores llegan en el campo `problemas_del_codigo` de sus `tasks/<id>.json` (`large-projects.md` § Encargo al redactor).
 - Un pedido pequeño (uno o dos documentos, proyecto chico) no necesita almacén: los hechos se comprueban al escribir.
 
 ## 3. Hechos revisados antes de repartirlos
