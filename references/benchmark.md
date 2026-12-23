@@ -21,7 +21,7 @@ Medida con `cost_report.py` sobre una sesión real de documentación de una app 
 
 ## Metas de diseño
 
-Son objetivos, **no ahorros medidos**. Se comparan contra la versión anterior fijada por commit (`9df00be`, versión 2.2.0), no contra una estimación.
+Son objetivos, **no ahorros medidos**. Se comparan contra la versión anterior fijada por commit (`9df00be`), no contra una estimación.
 
 | Indicador | Meta de reducción |
 |---|---:|
