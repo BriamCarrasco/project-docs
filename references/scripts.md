@@ -112,6 +112,7 @@ con la variable `PD_RUN_DIR=<run>` en el entorno. En una ejecución no interacti
 ## cost_report.py
 
 ```bash
+python scripts/cost_report.py --latest "<ruta del proyecto>" --deliverables 3     # la ejecución en curso
 python scripts/cost_report.py ~/.claude/projects/<proyecto>/<id-de-sesión>.jsonl [otra-sesión.jsonl] [--json PATH]
 python scripts/cost_report.py <sesión>.jsonl --rates tarifas.json --deliverables 6
 ```

@@ -34,6 +34,8 @@ De ahí las reglas de lectura del encargo (§ Encargo al redactor) y `evidence.p
 
 En otro caso, hazlo tú directamente, sin manifiesto ni almacén de evidencias (`SKILL.md` § 3). No lances un agente para algo que resuelve un script (`scan_project.py`, `check_docs.py`, `evidence.py snippets`). **El número de agentes no es un indicador de calidad:** cada agente nuevo paga de nuevo las guías y el contexto del proyecto.
 
+**En un proyecto chico no hay redactores**, aunque se pidan 3 documentos o el flujo grande. Un proyecto chico tiene unos 40 archivos de código y 4 000 líneas o menos. Ahí cada redactor vuelve a leer todo el código y las guías. En una prueba medida de 3 documentos sobre 25 archivos, repartir entre 2 redactores costó un 40 % más que escribir sin repartir, con la misma calidad. Escribe tú los documentos, con el manifiesto y el almacén si los pidieron. El revisor sigue siendo otro agente.
+
 ## Etapas
 
 ```mermaid
@@ -99,7 +101,8 @@ No copies el inventario, el catálogo ni otros documentos en el encargo: el paqu
 [pd:write:<doc>] Redacta <documento> del proyecto en <ruta absoluta del proyecto>.
 
 Guías: <skill>/references/style.md, <skill>/references/evidence.md, <skill>/references/<guía>.md
-(lee las secciones que vas a usar), y <skill>/references/hallazgos.md § 4.
+y <skill>/references/hallazgos.md § 4. De cada guía, primero su índice (las líneas que empiezan con "## ")
+y después solo las secciones que vas a usar: nunca una guía completa ni varias en una llamada.
 Tu paquete (inventario del documento, catálogo, hechos y hallazgos vigentes), en una llamada:
   python <skill>/scripts/evidence.py pack <run>/evidence.jsonl --root <proyecto> --doc <doc> --inventory <run>/inventario.md
 Cómo leer el código (cada carácter que traes se vuelve a pagar en cada llamada que sigue):
@@ -115,7 +118,8 @@ Cómo leer el código (cada carácter que traes se vuelve a pagar en cada llamad
   ubicar qué abrir, no para dar esa lógica por revisada: ahí están los bugs.
 Lo que compruebes y otro documento pueda repetir (una ruta, un límite, quién puede hacer qué, qué se borra),
 escríbelo en <run>/tasks/<id>.facts.json: una lista de {"claim", "domain", "source", "lines" o "symbol",
-"condition", "status": "heuristic", "consumers", "risk"}. No escribas en el almacén: lo agrega el coordinador.
+"condition", "status": "heuristic", "consumers", "risk"} (formato completo: evidence.py add --help).
+No escribas en el almacén: lo agrega el coordinador.
 
 Archivos de salida, los únicos que puedes escribir: <ruta absoluta>/docs/<NN-tema>/<ARCHIVO>.md
 Idioma: español. Completa en vez de reemplazar: <rutas o "ninguna">.

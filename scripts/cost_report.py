@@ -4,6 +4,7 @@
 Usage:
     python cost_report.py <session.jsonl> [<session.jsonl> ...] [--json [PATH]] [--rates RATES.json]
                           [--deliverables N] [--include-inherited] [--top 10]
+    python cost_report.py --latest <project root> [--deliverables N]    (the run in progress, from its own session)
     python cost_report.py --compare <baseline.json> <candidate.json>     (two reports saved with --json)
 
 The session transcript is ~/.claude/projects/<project>/<session-id>.jsonl; its subagents are in
@@ -49,6 +50,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from collections import Counter, defaultdict
@@ -533,6 +535,17 @@ def compare(base_path: str, cand_path: str) -> int:
     return reporting.EXIT_OK
 
 
+def latest_session(project: str) -> Path:
+    """~/.claude/projects/<project path with every character but letters and digits as '-'>/<newest>.jsonl."""
+    root = Path(project).expanduser().resolve()
+    base = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
+    folder = base / re.sub(r"[^A-Za-z0-9]", "-", str(root))
+    found = sorted(folder.glob("*.jsonl"), key=lambda f: f.stat().st_mtime) if folder.is_dir() else []
+    if not found:
+        raise reporting.UsageError(f"no session transcripts for {root} in {folder}")
+    return found[-1]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("sessions", nargs="*", help="main session transcripts (<session-id>.jsonl)")
@@ -542,7 +555,11 @@ def main() -> int:
     ap.add_argument("--deliverables", type=int, help="number of comparable deliverables (default: documents edited)")
     ap.add_argument("--include-inherited", action="store_true", help="count messages copied from an origin session")
     ap.add_argument("--top", type=int, default=10, help="rows in the agent, read and result lists")
+    ap.add_argument("--latest", metavar="PROJECT", help="the most recent session of the project at PROJECT "
+                    "(the run in progress, when called from it), instead of a transcript path")
     args = ap.parse_args()
+    if args.latest:
+        args.sessions = list(args.sessions) + [str(latest_session(args.latest))]
     if args.compare:
         return compare(*args.compare)
     if not args.sessions:

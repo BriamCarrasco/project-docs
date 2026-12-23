@@ -612,10 +612,28 @@ def cmd_sample(args) -> int:
     return reporting.EXIT_OK
 
 
+ADD_HELP = f"""Each record is a JSON object; a file holds one object or a list:
+  {{"claim": "Only admin deletes tools; the button shows for every role",   (required, redacted)
+   "domain": "auth",                       (required) {", ".join(sorted(DOMAINS))}
+   "kind": "finding",                      fact (default) | finding | term (a catalog entry)
+   "source": "server/routes/tools.ts",     repository path; required for heuristic and deterministic
+   "lines": "12-18",                       or "symbol": "deleteTool" (located again when the code moves)
+   "condition": "PORT unset",              when the claim holds; default "all"
+   "status": "heuristic",                  {" | ".join(s for s in STATUSES if s not in VERIFIED)} (default unverified);
+                                           {" and ".join(sorted(VERIFIED))} only through `verify`
+   "risk": true,                           a claim the reviewer must check
+   "consumers": ["permissions", "manual"], documents that repeat it (ids of `pack --doc`)
+   "id": "F-delete-role",                  optional; derived from domain, claim and source
+   "excerpt": true}}                        optional: store up to {MAX_EXCERPT} lines of the range (redacted)
+A record whose source is sensitive, missing or whose lines are not found is refused; with --skip-invalid the
+others are added and the refused ones listed. --replace overwrites a record with the same id."""
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("add")
+    p = sub.add_parser("add", formatter_class=argparse.RawDescriptionHelpFormatter, epilog=ADD_HELP,
+                       description="Add records to the store from --file (repeatable) or a JSON list on stdin.")
     p.add_argument("store"), p.add_argument("--root", required=True), p.add_argument("--file", action="append")
     p.add_argument("--replace", action="store_true"), p.add_argument("--skip-invalid", action="store_true")
     p = sub.add_parser("verify")

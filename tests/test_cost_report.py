@@ -2,7 +2,11 @@
 from __future__ import annotations
 
 import json
+import os
+import re
+import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from helpers import ProjectCase, run, run_json
@@ -171,6 +175,21 @@ class Cost(ProjectCase):
         self.assertEqual(d["cost"]["total"], 18.3)
         self.assertEqual(d["per_deliverable"]["values"]["weighted_cost"], 9.15)
         self.assertEqual(d["per_deliverable"]["values"]["output"], 500_000)
+
+    def test_latest_finds_the_newest_session_of_a_project(self):
+        project = self.root / "mi proyecto"
+        project.mkdir()
+        folder = self.root / "cfg" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(project.resolve()))
+        folder.mkdir(parents=True)
+        (folder / "vieja.jsonl").write_text(json.dumps(msg("m1", 5)) + "\n", encoding="utf-8")
+        nueva = folder / "nueva.jsonl"
+        nueva.write_text(json.dumps(msg("m2", 77)) + "\n", encoding="utf-8")
+        os.utime(folder / "vieja.jsonl", (time.time() - 60, time.time() - 60))
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.root / "cfg")}):
+            code, data = run_json("cost_report.py", "--latest", str(project))
+            self.assertEqual(code, 0)
+            self.assertEqual(data["totals"]["output"], 77)
+            self.assertEqual(run("cost_report.py", "--latest", str(self.root)).returncode, 2)
 
     def test_anonymized_real_sample(self):
         """A slice of a real branched session (content removed): the counts match an independent tally."""

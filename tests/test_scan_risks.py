@@ -70,6 +70,23 @@ class NotBehavior(ProjectCase):
             self.assertNotIn(noise, out)
 
 
+class RouteHandlers(ProjectCase):
+    def test_anonymous_route_handler_and_wrapped_env_default(self):
+        self.files({
+            "server/exportar.ts": ('exportar.get("/csv", auth, (_req, res) => {\n  res.send("ok");\n});\n\n'
+                                   'exportar.get("/pdf", auth, (_req, res) => {\n'
+                                   '  res.status(501).json({ error: "no" });\n});\n'),
+            "server/config.ts": "export const port = Number(process.env.PORT) || 4000;\n"
+                                "export const workers = parseInt(process.env.WORKERS, 10) || 2;\n",
+            ".env.example": "PORT=3000\nWORKERS=2\n",
+        })
+        out = run("scan_risks.py", str(self.root)).stdout
+        self.assertIn("`GET /pdf` — server/exportar.ts:6", out)
+        self.assertNotIn("GET /csv", out)
+        self.assertRegex(out, r"`PORT` \| 4000 \(server/config.ts:1\) \| — \| 3000")
+        self.assertIn("2 (server/config.ts:2)", out)
+
+
 class TypedLanguages(ProjectCase):
     """Java, Kotlin and Dart methods are recognized, and generated code is skipped."""
 

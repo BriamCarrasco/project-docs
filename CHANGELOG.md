@@ -4,8 +4,11 @@
 
 ### Agregado
 - `INSTALACION.md`: requisitos, dónde instalar (global o por proyecto), instalación con Git o desde el zip de una versión, comprobación, actualización, desinstalación y problemas frecuentes.
+- `cost_report.py --latest <proyecto>`: mide la sesión más reciente del proyecto, la ejecución en curso si se llama desde ella, sin buscar la ruta de la transcripción. El resumen final ya no omite el costo por no encontrarla.
+- `evidence.py add --help` muestra el formato completo de un hecho (campos, dominios, estados válidos y un ejemplo); antes había que leer el código del script para escribir `facts.json`.
 
 ### Corregido
+- `scan_risks.py` no veía un 501 dentro de un handler anónimo (`router.get("/pdf", (req, res) => …)`): ahora se nombra por su ruta (`GET /pdf`). Tampoco veía el valor por defecto de una variable envuelta en una conversión (`Number(process.env.PORT) || 4000`, `parseInt(process.env.X, 10) || 2`).
 - `check_drift.py`: un documento verificado en un commit y revisado después sin Git quedaba «sin cambios» si tenía huellas, aunque hubieran cambiado otras fuentes: esas huellas cubren solo los archivos que no estaban en el commit. Ahora queda «no verificable», con el motivo.
 - `scan_project.py`: los scripts de Python que se ejecutan directamente (`if __name__ == "__main__":`) no aparecían como puntos de entrada.
 - `scan_risks.py`: buscaba sus patrones también en comentarios, docstrings y definiciones de expresiones regulares, y un comentario como «devuelve 501» o un ejemplo en un docstring se volvían hallazgos. Ahora esas líneas se saltan, con la numeración intacta. Además, `NOT_IMPLEMENTED` distingue mayúsculas (ya no coincide con un identificador `not_implemented`) y `raise NotImplementedError(...)` ya no se confunde con la definición de un método.
@@ -13,6 +16,8 @@
 - `run_state.py` aceptaba cualquier nombre de documento: un error de tipeo (`backup` por `backups`) dejaba el documento sin paquete ni costo atribuido. Ahora lo rechaza y sugiere el nombre correcto.
 
 ### Cambiado
+- Proyectos chicos sin redactores: aunque se pidan 3 documentos o el flujo grande, quien coordina escribe y solo el revisor es otro agente; en una prueba medida, repartir costó un 40 % más con la misma calidad. Los redactores leen de cada guía su índice y las secciones que usan, no la guía completa.
+- Lectura en proyectos chicos (unos 40 archivos de código y 4 000 líneas o menos): se permite leer todo el código una vez, en una llamada, porque cuesta menos que mapearlo. El paquete por documento es para los redactores: quien escribe tras leer el código no lo genera.
 - `run_state.py`: coeficientes del presupuesto recalibrados con una ejecución medida de 10 documentos (estimaba 539 llamadas y 62 M de lectura de caché; fueron 176 y 32 M). Siguen siendo una estimación.
 - `evidence.py outline` reconoce métodos con tipo de retorno (Dart, Java, Kotlin, C#: `Widget build(...)`, `Future<void> cargar() async`) y las claves de traducción (`context.l10n.clave`, `AppLocalizations.of(context)!.clave`, `t('clave')`, `'clave'.tr()`), que en una app traducida son todos los textos de la interfaz. Antes, una pantalla Flutter quedaba reducida a sus clases.
 - `SKILL.md`: descripción más corta (quedaba a 12 caracteres del límite de 1 024) y lista de errores a evitar sin las reglas que ya están en el cuerpo, para cargar menos en cada uso.

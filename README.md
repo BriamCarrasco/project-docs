@@ -91,7 +91,7 @@ python scripts/check_drift.py <proyecto>                           # documentos 
 python scripts/evidence.py outline --root <proyecto> --glob "src/actions/*"          # mapa sin cuerpos: definiciones y textos
 python scripts/evidence.py snippets --root <proyecto> a.py:10-40 b.py::f --grep "x|y"   # varias consultas en una
 python scripts/run_state.py estimate --root <proyecto> --docs manual,srs          # presupuesto aproximado
-python scripts/cost_report.py <sesión>.jsonl                       # consumo por documento, fase, agente y herramienta
+python scripts/cost_report.py --latest <proyecto>                  # consumo por documento, fase, agente y herramienta
 ```
 
 Opciones y salidas de cada uno: [`references/scripts.md`](references/scripts.md).

@@ -75,8 +75,8 @@ KEYWORDS = {"if", "for", "while", "switch", "catch", "return", "function", "else
 GENERATED_RE = re.compile(r"\.(g|freezed|gr|pb|pbgrpc|mocks|config)\.dart$|\.(generated|gen|g)\.\w+$|"
                           r"(^|/)(generated|gen|__generated__)/")
 ENV_CODE_RES = [
-    re.compile(r"process\.env\.([A-Z][A-Z0-9_]+)\s*(?:\?\?|\|\|)\s*(['\"`][^'\"`]*['\"`]|[\w.\-]+)"),
-    re.compile(r"process\.env\[['\"]([A-Z][A-Z0-9_]+)['\"]\]\s*(?:\?\?|\|\|)\s*(['\"`][^'\"`]*['\"`]|[\w.\-]+)"),
+    re.compile(r"process\.env\.([A-Z][A-Z0-9_]+)(?:\s*,\s*\d+)?\)?\s*(?:\?\?|\|\|)\s*(['\"`][^'\"`]*['\"`]|[\w.\-]+)"),
+    re.compile(r"process\.env\[['\"]([A-Z][A-Z0-9_]+)['\"]\](?:\s*,\s*\d+)?\)?\s*(?:\?\?|\|\|)\s*(['\"`][^'\"`]*['\"`]|[\w.\-]+)"),
     re.compile(r"(?:os\.environ\.get|os\.getenv|getenv|env::var_or|Environment\.GetEnvironmentVariable)\(\s*['\"]([A-Z][A-Z0-9_]+)['\"]\s*,\s*(['\"][^'\"]*['\"]|[\w.\-]+)"),
     re.compile(r"\b\w+\(\s*['\"]([A-Z][A-Z0-9]*_[A-Z0-9_]+)['\"]\s*,\s*(['\"`][^'\"`]*['\"`]|-?[\d.]+|true|false)\s*\)"),
 ]
@@ -147,8 +147,15 @@ def is_code(rel: str) -> bool:
             and not GENERATED_RE.search(rel))
 
 
+# an anonymous route handler: `router.get("/pdf", auth, (req, res) => {` is named `GET /pdf`
+ROUTE_DEF_RE = re.compile(r"""^\s*[\w$.]+\.(get|post|put|patch|delete|all)\(\s*['"`]([^'"`]+)['"`]""", re.I)
+
+
 def enclosing_function(lines: list[str], i: int) -> str | None:
     for j in range(i, max(-1, i - 40), -1):
+        m = ROUTE_DEF_RE.match(lines[j])
+        if m:
+            return f"{m.group(1).upper()} {m.group(2)}"
         for rx in FUNC_RES:
             m = rx.match(lines[j])
             if m and m.group(1) not in KEYWORDS:
