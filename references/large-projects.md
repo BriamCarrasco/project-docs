@@ -16,6 +16,16 @@ En una ejecución medida de 12 documentos (`cost_report.py`), casi todo el costo
 
 Por eso este flujo **agrupa las consultas, analiza una vez por dominio, entrega a cada redactor un paquete con lo que necesita y revisa solo lo que tiene riesgo**.
 
+Una segunda ejecución medida, de 10 documentos y ya con este flujo, bajó las llamadas a 176 y la lectura de caché a 32 M, pero la entrada nueva quedó sobre lo estimado:
+
+- 138 de los 376 resultados de herramientas pasaron los 15 000 caracteres: archivos enteros con `cat`, varios por llamada, cortados justo bajo el límite de salida. Eran el 69 % de todo lo que los agentes leyeron, y los contextos de los redactores llegaron a 290–360 k;
+- `snippets` no se usó ni una vez, aunque los encargos lo nombraban; un redactor escribió su propio script para resumir componentes;
+- los revisores también leyeron archivos completos, no las líneas citadas;
+- la sesión principal hizo el 38 % de la lectura de caché, porque leyó código por su cuenta;
+- los redactores no agregaron hechos al almacén, así que la ejecución siguiente no tiene qué reutilizar.
+
+De ahí las reglas de lectura del encargo (§ Encargo al redactor) y `evidence.py outline`.
+
 ## Cuándo repartir
 
 - Se piden 3 o más documentos grandes, o
@@ -70,7 +80,7 @@ python <skill>/scripts/run_state.py init "<run>" --root "<proyecto>" --docs manu
 
 1. `scan_project.py` una vez hacia `<run>/inventario.md`; `scan_risks.py` hacia `<run>/riesgos.md`.
 2. La pasada de hallazgos (`hallazgos.md`) llena el almacén `<run>/evidence.jsonl` con `evidence.py add`: el catálogo (`kind: term`), los hechos que más de un documento va a repetir y los hallazgos, cada uno con dominio, fuente, rango o símbolo, condición, estado y documentos consumidores.
-3. Las consultas al código se hacen **agrupadas**: `evidence.py snippets` trae varios archivos, rangos, símbolos y patrones en una sola llamada. Una consulta por llamada multiplica el costo.
+3. Las consultas al código se hacen **agrupadas**: `evidence.py outline` da el mapa de varios archivos (definiciones y textos visibles con su línea) y `evidence.py snippets` trae varios rangos, símbolos y patrones en una sola llamada. Una consulta por llamada multiplica el costo, y un archivo entero que no hacía falta se paga en cada llamada que sigue.
 4. Si el análisis no cabe en tu contexto, lánzalo por **dominio** (datos, interfaz, permisos, plataforma), no por documento: un analista de datos sirve al diccionario, al SRS, a respaldos y al manual. Cada analista escribe en el almacén y responde solo con el número de registros y las dudas.
 5. Los hechos marcados `risk: true` (destructivos, permisos, persistencia, condiciones de configuración) los revisa un revisor independiente antes de repartirlos (`hallazgos.md` § 3). El resto se usa con su estado: un hecho `heuristic` se confirma al escribir; uno `unverified` no se afirma.
 
@@ -92,10 +102,17 @@ Guías: <skill>/references/style.md, <skill>/references/evidence.md, <skill>/ref
 (lee las secciones que vas a usar), y <skill>/references/hallazgos.md § 4.
 Tu paquete (inventario del documento, catálogo, hechos y hallazgos vigentes), en una llamada:
   python <skill>/scripts/evidence.py pack <run>/evidence.jsonl --root <proyecto> --doc <doc> --inventory <run>/inventario.md
-Para lo que falte, consultas agrupadas (varios rangos, símbolos y patrones por llamada):
-  python <skill>/scripts/evidence.py snippets --root <proyecto> <ruta:10-40> <ruta::símbolo> --grep "<regex>"
-No releas un archivo o rango que ya leíste salvo que haya cambiado. Lo que descubras y otro documento pueda
-repetir, agrégalo al almacén con evidence.py add (estado heuristic o unverified, con fuente y condición).
+Cómo leer el código (cada carácter que traes se vuelve a pagar en cada llamada que sigue):
+  1. El mapa, de varios archivos o una carpeta en una llamada: definiciones y textos visibles, con su línea:
+     python <skill>/scripts/evidence.py outline --root <proyecto> <ruta> <ruta> --glob "<carpeta>/**"
+  2. Solo los rangos que necesitas, en tandas (varios rangos, símbolos y patrones por llamada):
+     python <skill>/scripts/evidence.py snippets --root <proyecto> <ruta:10-40> <ruta::símbolo> --grep "<regex>"
+  No uses cat, type, Get-Content ni sed sin rango sobre código: un archivo completo solo si tiene menos de
+  ~150 líneas. Nunca varios archivos completos en una llamada ni salidas cortadas con head -c.
+  No releas un archivo o rango que ya leíste salvo que haya cambiado.
+Lo que compruebes y otro documento pueda repetir (una ruta, un límite, quién puede hacer qué, qué se borra),
+escríbelo en <run>/tasks/<id>.facts.json: una lista de {"claim", "domain", "source", "lines" o "symbol",
+"condition", "status": "heuristic", "consumers", "risk"}. No escribas en el almacén: lo agrega el coordinador.
 
 Archivos de salida, los únicos que puedes escribir: <ruta absoluta>/docs/<NN-tema>/<ARCHIVO>.md
 Idioma: español. Completa en vez de reemplazar: <rutas o "ninguna">.
@@ -107,6 +124,8 @@ Antes de entregar: check_docs.py --files <tu archivo> con 0 errores.
 <Con preguntas:> Lo que el código no responde, anótalo como pregunta; no dejes TODO.
 <Sin preguntas:> Clasifica cada duda según evidence.md § Cuando no se puede preguntar.
 
+Escribe los documentos con la herramienta de edición (Edit o Write), con parches localizados; no los reescribas
+enteros por consola salvo que sean nuevos.
 Al terminar, escribe <run>/tasks/<id>.json con: outputs, secciones omitidas y por qué, contradicciones (ID → qué
 dice el código, archivo:línea), afirmaciones de riesgo [{line, claim, source}], preguntas (qué encontraste, dónde,
 respuesta que sugiere el código). Responde solo: la ruta de ese archivo y una línea de estado.
@@ -116,10 +135,11 @@ Elige una de las dos líneas entre `< >` y borra la otra.
 
 ### Qué hace el coordinador
 
-Gestiona el flujo: alcance, dependencias, permisos, estado, presupuesto y excepciones. **No investiga el código ni lee documentos completos** salvo para resolver una contradicción concreta, y entonces con `snippets`.
+Gestiona el flujo: alcance, dependencias, permisos, estado, presupuesto y excepciones. **No lee código fuente** —ni con `cat` ni con `grep` ni abriendo resultados guardados de herramientas— **ni documentos completos.** Lo que necesita saber del código viene en el inventario, el paquete o el `tasks/<id>.json` de un agente. Para resolver una contradicción concreta, un `snippets` del rango en disputa. Si para planificar le falta algo del código, lo pide a un agente o lo deja como pregunta. Su contexto se paga en cada una de sus llamadas, durante toda la ejecución.
 
 - Lee de cada `<run>/tasks/<id>.json` los campos que necesita (contradicciones, preguntas), no el documento.
 - Resuelve las contradicciones en el almacén (`evidence.py add --replace` con la fuente correcta) y avisa a los redactores que siguen activos.
+- Al cerrar la etapa, agrega los hechos de los redactores en una llamada: `evidence.py add <run>/evidence.jsonl --root <proyecto> --file <run>/tasks/w-a.facts.json --file <run>/tasks/w-b.facts.json --skip-invalid`. Los repetidos idénticos se ignoran y los inválidos se listan sin frenar al resto. Los que no son de riesgo se marcan como leídos en el código por el redactor (`evidence.py verify … --status model-verified --by w-<id>`); los de riesgo, solo después de que el revisor los confirme (`--by rev-<id>`).
 - Actualiza el estado: `run_state.py task "<run>" --id w-manual --status done --outputs docs/10-usuario/MANUAL-DE-USUARIO.md`.
 - **Punto de control** al cerrar cada etapa: `run_state.py checkpoint "<run>" <transcripción de la sesión>.jsonl`. Si dice que un presupuesto se agotó (salida 1): no lances más trabajo, registra lo pendiente (`task --pending`) y pregunta al usuario si amplía el presupuesto o cierra con lo hecho.
 - Un manual muy grande se puede partir por módulos: tú armas el inventario del manual (`user-manual.md` Paso 1) y cada redactor recibe sus módulos y escribe en un archivo temporal propio; al final unes las partes, el índice, la referencia de errores y el glosario.
@@ -149,4 +169,5 @@ python <skill>/scripts/evidence.py check "<run>/evidence.jsonl" --root "<proyect
 3. Coherencia entre documentos: los hechos repetidos llevan su ID (`H3`): `grep -rn "H3" docs/` muestra cada lugar. Nombres de roles, módulos y estados iguales al catálogo; cada requisito con su prueba o la ausencia dicha; matriz de permisos y API de acuerdo; enlaces entre documentos.
 4. **Revisión selectiva** (`claim-review.md`): un revisor independiente por grupo de documentos, en un solo turno, que parte de las afirmaciones de riesgo y de una muestra reproducible. Un documento no se revisa dos veces salvo que haya cambiado después de la revisión.
 5. Correcciones con parches localizados por el redactor del documento (ya tiene el contexto), revalidación de lo tocado y propagación del hecho corregido a todos sus consumidores (`evidence.py check` y el ID).
-6. Línea base (`maintenance.md`) y `cost_report.py` con el resumen final: consumo por documento, llamadas y fases.
+6. Hechos de los redactores al almacén (§ Qué hace el coordinador), para que la próxima actualización parta de ellos.
+7. Línea base (`maintenance.md`) y `cost_report.py` con el resumen final: consumo por documento, llamadas, fases y lecturas masivas («Bulk results»). Si un agente tiene muchas, el próximo encargo lo dice.

@@ -104,7 +104,7 @@ El inventario lista los **archivos sensibles** y de datos (`.env`, claves, certi
 
 Lee primero `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING` y `docs/convenciones.md` si existen, y el índice de la documentación existente (`docs/README.md`, `_sidebar.md`, `mkdocs.yml`) para conocer su estilo, nombres y visor (Docsify, MkDocs, GitHub). La lectura es proporcional al alcance: lee completos los documentos que vas a escribir o completar y los que tratan el mismo tema; del resto, basta el índice y los títulos. Después, lo que pida cada guía en su tabla "De dónde sale cada dato".
 
-**Cada llamada al modelo vuelve a leer todo el contexto**, así que el costo crece con el número de consultas. Elige rutas y rangos con el inventario y búsquedas locales, y trae el código **en tandas**: `evidence.py snippets` devuelve varios archivos, rangos, símbolos y patrones en una sola llamada (`scripts.md`). No consultes de a un `grep` ni de a un archivo cuando sabes que vas a necesitar varios. No vuelvas a leer lo que ya leíste en esta ejecución salvo que haya cambiado (`scripts.md` § Reutilizar resultados).
+**Cada llamada al modelo vuelve a leer todo el contexto**, así que el costo crece con el número de consultas. Elige rutas y rangos con el inventario y búsquedas locales, y trae el código **en tandas**: `evidence.py outline` da el mapa de varios archivos (definiciones y textos visibles, con su línea) y `evidence.py snippets` devuelve varios rangos, símbolos y patrones en una sola llamada (`scripts.md`). Un archivo completo, solo si es corto (menos de ~150 líneas); nunca varios archivos enteros en una llamada. No consultes de a un `grep` ni de a un archivo cuando sabes que vas a necesitar varios. No vuelvas a leer lo que ya leíste en esta ejecución salvo que haya cambiado (`scripts.md` § Reutilizar resultados).
 
 ### 3.3. Documentación existente: completar, no reemplazar
 
@@ -176,5 +176,7 @@ Mide el costo con `cost_report.py` (`scripts.md`): consumo por documento, llamad
 - **Ejecutar para comprobar sin permiso.** No instales dependencias, arranques servicios, corras migraciones, despliegues ni restauraciones para verificar un documento sin autorización explícita.
 - **Leer el inventario entero en cada paso.** Escanea una vez y lee extractos (`scripts.md`); el inventario completo queda guardado por si una sección hace falta.
 - **Consultar de a una cosa por llamada.** Cada llamada relee el contexto: agrupa lecturas y búsquedas (`evidence.py snippets`).
+- **Volcar archivos enteros.** `cat` de varios archivos por llamada llena el contexto de cada llamada siguiente: primero `outline`, después `snippets` de los rangos que importan.
+- **Coordinar investigando.** Quien coordina no lee código fuente; lo pide a un agente o lo saca del paquete.
 - **Pasar documentos completos al coordinador.** Los agentes escriben sus resultados en archivos y responden una ruta y una línea; quien coordina lee solo los campos que necesita.
 - **Anclas del formato equivocado.** Docsify y MkDocs generan anclas distintas a GitHub (`style.md` § Anclas). `check_docs.py` las valida según el visor.

@@ -21,7 +21,9 @@ What is counted, and how
   context      input + cache creation + cache read of one call: the size of what the model read. Median, p95, max.
   tools        tool calls by name and agent; the size of their results (characters); files and ranges read with the
                Read tool, the ones read again by the same agent, the ones read by several agents. Shell reads
-               (cat, sed, Get-Content) are counted as shell calls, not as file reads.
+               (cat, sed, Get-Content) are counted as shell calls, not as file reads. Bulk results: tool results over
+               15 000 characters (a whole file or several dumped at once), by agent: the main source of new input
+               and of large contexts.
   reports      characters the main session received from its subagents (Agent/Task results, task notifications).
 
 Phase and document of each call
@@ -34,8 +36,9 @@ Phase and document of each call
                coordination; reading before the first agent is exploration
   unknown      nothing matched. Heuristics are not causal attribution: the report gives each source's share.
 
-Primary metric: consumption per comparable deliverable (documents in docs/ that were written or edited, or
---deliverables N), with calls and, with --rates, a weighted cost. The correction share is a secondary metric.
+Primary metric: consumption per comparable deliverable (documents in docs/ that were written or edited with an
+edit tool or by a shell command that writes them: a redirect, tee, sed -i, Set-Content or a script that opens the
+file for writing; or --deliverables N), with calls and, with --rates, a weighted cost. The correction share is a secondary metric.
 --rates: JSON {"<model>" or "*": {"input": $, "cache_write": $, "cache_read": $, "output": $}} per million tokens.
 No subscription quota is inferred from tokens.
 --compare prints, per indicator, the reduction of the candidate against the baseline and the design target
@@ -80,6 +83,12 @@ DOCS = [("manual", r"manual|user guide|gu[ií]a de uso"), ("srs", r"requisit|\bs
         ("privacy", r"privacidad|privacy"), ("readme", r"readme|portal|portada")]
 DOCS = [(d, re.compile(rx, re.I)) for d, rx in DOCS]
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
+SHELL_TOOLS = {"Bash", "PowerShell"}
+DOC_PATH = re.compile(r"""(?:^|[\s"'=(:])((?:[\w.\-]+[\\/])*docs[\\/](?:[\w.\-]+[\\/])*[\w.\-]+\.md)\b""", re.I)
+REDIRECT = re.compile(r"""(?:>>?|\btee(?:\s+-a)?|Set-Content|Out-File|Add-Content)\s+(?:-\w+\s+)*["']?([^\s"';|&]+)""")
+SCRIPT_WRITE = re.compile(r"""\bsed\s+(?:-\w+\s+)*-i|\.write_text\(|\.write\(|open\([^)]*["'][wa]""")
+BULK_CHARS = 15000
+VENDORED = {"node_modules", "vendor", ".git", "site-packages", ".dart_tool", "build", "dist"}
 AGENT_TOOLS = {"Agent", "Task"}
 READ_TOOLS = {"Read", "Grep", "Glob", "Bash", "PowerShell", "LS"}
 INDEX_FILES = {"readme.md", "_sidebar.md", "index.md", "mkdocs.yml"}
@@ -115,14 +124,34 @@ def file_of(tool: dict) -> str:
     return str(inp.get("file_path") or inp.get("notebook_path") or inp.get("path") or "")
 
 
-def doc_edit(tool: dict) -> str | None:
-    """'doc' for an edit to a Markdown document in a docs/ folder, 'index' for its indexes, None otherwise."""
-    if tool.get("name") not in EDIT_TOOLS:
-        return None
-    parts = re.split(r"[\\/]+", file_of(tool).lower())
-    if "docs" not in parts[:-1] or not parts[-1].endswith((".md", ".yml")):
-        return None
+def doc_kind(path: str) -> str | None:
+    """'doc' for a Markdown document in a docs/ folder, 'index' for its indexes, None otherwise."""
+    parts = re.split(r"[\\/]+", path.lower())
+    if "docs" not in parts[:-1] or not parts[-1].endswith((".md", ".yml")) or parts[-1].startswith(".") \
+            or VENDORED & set(parts):
+        return None                                 # working files (.inventario-*.md) and third-party docs are not
     return "index" if parts[-1] in INDEX_FILES else "doc"
+
+
+def shell_writes(command: str) -> list[str]:
+    """Documents in docs/ that a shell command writes: redirect or tee targets, and the docs/*.md files named in a
+    command that edits in place (sed -i) or runs a script that writes. A heuristic: a script that builds its target
+    path from variables is not seen (pass --deliverables)."""
+    found = [m.group(1) for m in REDIRECT.finditer(command) if DOC_PATH.search(" " + m.group(1))]
+    if SCRIPT_WRITE.search(command):
+        found += [m.group(1) for m in DOC_PATH.finditer(command)]
+    return list(dict.fromkeys(found))
+
+
+def doc_edits(tool: dict) -> list[tuple[str, str]]:
+    """(kind, path) of the documents a tool call writes."""
+    if tool.get("name") in EDIT_TOOLS:
+        paths = [file_of(tool)]
+    elif tool.get("name") in SHELL_TOOLS:
+        paths = shell_writes(str((tool.get("input") or {}).get("command", "")))
+    else:
+        return []
+    return [(k, p) for p in paths if (k := doc_kind(p))]
 
 
 def text_of(content) -> str:
@@ -252,9 +281,9 @@ class Run:
             here, here_src, doc = stage, src, agent["doc"]
             if main:
                 here, here_src = self.main_phase(item["tools"], reviewed, launched)
-                edited = [t for t in item["tools"] if doc_edit(t) == "doc"]
+                edited = [p for t in item["tools"] for k, p in doc_edits(t) if k == "doc"]
                 if edited:
-                    doc = doc_of(Path(file_of(edited[0]).replace("\\", "/")).stem.replace("-", " "))[0]
+                    doc = doc_of(Path(edited[0].replace("\\", "/")).stem.replace("-", " "))[0]
                 if any(t.get("name") in AGENT_TOOLS for t in item["tools"]):
                     launched = True
                     if any(stage_of(str((t.get("input") or {}).get("description", "")))[0] == "review"
@@ -265,13 +294,13 @@ class Run:
                     "input": u.get("input_tokens") or 0, "cache_creation": u.get("cache_creation_input_tokens") or 0,
                     "cache_read": u.get("cache_read_input_tokens") or 0, "output": u.get("output_tokens") or 0,
                     "tools": [t.get("name", "?") for t in item["tools"]],
-                    "edits": [file_of(t) for t in item["tools"] if doc_edit(t) == "doc"]}
+                    "edits": [p for t in item["tools"] for k, p in doc_edits(t) if k == "doc"]}
             call["context"] = call["input"] + call["cache_creation"] + call["cache_read"]
             self.calls.append(call)
 
     @staticmethod
     def main_phase(tools: list[dict], reviewed: bool, launched: bool) -> tuple[str, str]:
-        kinds = {doc_edit(t) for t in tools}
+        kinds = {k for t in tools for k, _ in doc_edits(t)}
         names = {t.get("name") for t in tools}
         if "doc" in kinds:
             return ("correction" if reviewed else "writing"), "heuristic"
@@ -319,10 +348,13 @@ class Run:
                 add(t, c)
             per_agent[c["agent"]].append(c)
             tool_counts.update(c["tools"])
-        result_chars, agent_chars = Counter(), Counter()
+        result_chars, agent_chars, bulk_n, bulk_chars = Counter(), Counter(), Counter(), Counter()
         for r in self.results:
             result_chars[r["tool"]] += r["chars"]
             agent_chars[r["agent"]] += r["chars"]
+            if r["chars"] > BULK_CHARS:
+                bulk_n[r["agent"]] += 1
+                bulk_chars[r["agent"]] += r["chars"]
         agents = []
         for a in self.agents:
             cs = per_agent.get(a["key"], [])
@@ -338,7 +370,8 @@ class Run:
                            "context": {"first": ctx[0], "last": ctx[-1], "median": pct(ctx, .5), "p95": pct(ctx, .95),
                                        "max": max(ctx)},
                            "tools": dict(Counter(n for c in cs for n in c["tools"]).most_common()),
-                           "result_chars": agent_chars[a["key"]]})
+                           "result_chars": agent_chars[a["key"]], "bulk_results": bulk_n[a["key"]],
+                           "bulk_chars": bulk_chars[a["key"]]})
         ctx_all = [c["context"] for c in self.calls]
         read_keys = Counter((r["agent"], r["file"], r["range"]) for r in self.reads)
         repeated = [{"agent": k[0], "file": k[1], "range": k[2], "count": n} for k, n in read_keys.most_common() if n > 1]
@@ -385,6 +418,9 @@ class Run:
             "reads": {"read_calls": len(self.reads), "files": len(by_file), "repeated_same_agent": repeated[:top],
                       "repeated_reads": sum(x["count"] - 1 for x in repeated), "read_by_several_agents": cross[:top],
                       "files_read_by_several_agents": len(cross)},
+            "bulk_results": {"threshold_chars": BULK_CHARS, "count": sum(bulk_n.values()),
+                             "chars": sum(bulk_chars.values()), "results": len(self.results),
+                             "result_chars": sum(agent_chars.values())},
             "largest_results": sorted(self.results, key=lambda r: -r["chars"])[:top],
             "reports_to_main_chars": self.reports_chars,
             "cost": cost,
@@ -448,6 +484,14 @@ def print_report(d: dict, top: int) -> None:
               f"{a['resumes']} |")
     print("\nTools: " + " · ".join(f"{n} {v['calls']} ({fmt(v['result_chars'])} chars)"
                                    for n, v in list(d["tools"].items())[:top]))
+    b = d["bulk_results"]
+    if b["count"]:
+        share = round(100 * b["chars"] / max(1, b["result_chars"]))
+        print(f"Bulk results (over {fmt(b['threshold_chars'])} chars): {b['count']} of {b['results']} tool results, "
+              f"{fmt(b['chars'])} chars ({share} % of all result chars)")
+        for a in sorted(d["agents"], key=lambda a: -a["bulk_chars"])[:5]:
+            if a["bulk_results"]:
+                print(f"  {a['bulk_results']:>3} · {fmt(a['bulk_chars'])} chars: {a['description'][:50]}")
     r = d["reads"]
     print(f"Reads: {r['read_calls']} Read calls on {r['files']} files · {r['repeated_reads']} repeated by the same "
           f"agent · {r['files_read_by_several_agents']} files read by several agents")

@@ -143,6 +143,56 @@ class Evidence(ProjectCase):
         self.assertIn("lib/repo.py:7: limite = 5", out)
         self.assertNotIn(FAKE_PASSWORD, out)
 
+    def test_outline_maps_definitions_and_visible_texts_without_bodies(self):
+        tsx = ('"use client";\nimport { Button } from "@/components/ui/button";\n\n'
+               'export function UsuariosManager({ rol }: Props) {\n'
+               '  const guardar = async () => {\n    toast.success("Usuario creado.");\n  };\n'
+               '  return (\n    <div className="flex items-center gap-2 px-4">\n'
+               '      <Button onClick={guardar}>Crear usuario</Button>\n'
+               '      <p>\n        Si la persona ya existe, elígela aquí.\n      </p>\n'
+               '      <Link href="/configuracion">Volver</Link>\n'
+               '      <span>Crear usuario</span>\n'
+               '    </div>\n  );\n}\n' + "const sin = 1;\n" * 200)
+        sql = ("create table public.activos (\n  id uuid primary key,\n  estado text default 'disponible'\n);\n"
+               "alter table public.activos enable row level security;\n"
+               "create policy \"activos_admin\" on public.activos for all using (public.es_admin());\n")
+        self.files({"src/usuarios.tsx": tsx, "db/001.sql": sql, "src/secret_token.json": "{}"})
+        r = run("evidence.py", "outline", "--root", str(self.root), "src/usuarios.tsx", ".env", "--glob", "db/*.sql")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = r.stdout
+        self.assertIn("## src/usuarios.tsx (", out)
+        for want in ("    4  export function UsuariosManager", "    5  const guardar = async () =>",
+                     "«Usuario creado.»", "«Crear usuario»", "«Si la persona ya existe, elígela aquí.»",
+                     "«/configuracion»", "«Volver»", "    1  create table public.activos (",
+                     "create policy \"activos_admin\"", "alter table public.activos"):
+            self.assertIn(want, out)
+        for noise in ("flex items-center", "@/components", "use client", "«disponible»", "const sin"):
+            self.assertNotIn(noise, out)
+        self.assertEqual(out.count("«Crear usuario»"), 1)               # a repeated text once
+        self.assertIn("refused: sensitive", out)
+        self.assertLess(len(out), len(tsx) / 4)
+        short = run("evidence.py", "outline", "--root", str(self.root), "src/usuarios.tsx", "--max-chars", "80").stdout
+        self.assertIn("[outline cut at 80", short)
+        self.assertEqual(run("evidence.py", "outline", "--root", str(self.root)).returncode, 2)
+
+    def test_add_merges_several_files_skips_identical_and_invalid(self):
+        self.base()
+        a = [{"domain": "data", "claim": "Borrar es definitivo", "source": "lib/repo.py", "lines": "2",
+              "status": "heuristic"}]
+        b = a + [{"domain": "data", "claim": "Fuera de rango", "source": "lib/repo.py", "lines": "90"},
+                 {"domain": "ui", "claim": "Otro título", "source": "lib/ui.py", "lines": "1"}]
+        self.files({"../wa.json": json.dumps(a), "../wb.json": json.dumps(b)})
+        args = ("evidence.py", "add", str(self.store), "--root", str(self.root),
+                "--file", str(self.root.parent / "wa.json"), "--file", str(self.root.parent / "wb.json"))
+        self.assertEqual(run(*args).returncode, 2)                         # one bad record stops the batch
+        self.assertEqual(len(self.records()), 5)
+        r = run(*args, "--skip-invalid")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("2 added, 0 replaced, 1 already stored, 1 skipped", r.stdout)
+        self.assertIn("added: F-", r.stdout)
+        self.assertIn("skipped:", r.stdout)
+        self.assertEqual(len(self.records()), 7)
+
     def test_sample_is_reproducible_and_skips_the_risk_list(self):
         doc = self.root / "docs" / "M.md"
         body = ["# Manual", ""] + [f"- La acción número {i} guarda el registro en la base local." for i in range(40)]

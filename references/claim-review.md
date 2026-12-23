@@ -67,6 +67,8 @@ Hechos que usan, para comparar (no para darlos por ciertos):
   python <skill>/scripts/evidence.py pack <run>/evidence.jsonl --root <proyecto> --doc <doc>
 Muestra adicional: python <skill>/scripts/evidence.py sample <documento> --n <5|8> --seed <run> --exclude <líneas>
 Para abrir el código, en tandas: python <skill>/scripts/evidence.py snippets --root <proyecto> <ruta:a-b> ...
+Abre solo los rangos que citan las afirmaciones y lo necesario para buscar variantes (evidence.py outline para
+ubicarlas); no abras archivos completos con cat ni varios por llamada.
 Lee del documento solo las líneas de cada afirmación y su párrafo, no el documento entero.
 No modifiques archivos, no ejecutes builds, pruebas ni servicios, no abras archivos sensibles.
 

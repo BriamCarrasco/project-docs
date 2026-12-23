@@ -20,7 +20,7 @@ En una documentación completa de 12 documentos, la revisión final encontró 86
 python scripts/scan_risks.py "<proyecto>" > "<run>/riesgos.md"
 ```
 
-Cada línea es un lugar para abrir y confirmar, no un hecho. Ábrelos **en tandas** con `evidence.py snippets` (varios rangos y símbolos por llamada), no de a uno. Por cada sección:
+Cada línea es un lugar para abrir y confirmar, no un hecho. Ábrelos **en tandas** con `evidence.py snippets` (varios rangos y símbolos por llamada), no de a uno; para ubicar qué rango abrir en un archivo largo, `evidence.py outline`. Por cada sección:
 
 | Sección | Qué confirmar en el código | Qué suele salir mal en el documento |
 |---|---|---|

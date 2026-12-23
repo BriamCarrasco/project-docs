@@ -2,11 +2,12 @@
 """Evidence store of a documentation run: facts checked once, reused by every document, invalidated by content hash.
 
 Usage:
-    python evidence.py add      <store.jsonl> --root <project> [--file FACTS.json | -] [--replace]
+    python evidence.py add      <store.jsonl> --root <project> [--file FACTS.json ...| -] [--replace] [--skip-invalid]
     python evidence.py verify   <store.jsonl> <ID> [<ID> ...] --status model-verified|human-confirmed --by WHO
     python evidence.py check    <store.jsonl> --root <project> [--update] [--json]
     python evidence.py pack     <store.jsonl> --root <project> --doc <doc> [--inventory inv.md] [--max-chars N]
     python evidence.py snippets --root <project> SPEC [SPEC ...] [--grep REGEX ...] [--glob PATTERN] [--max-lines 60]
+    python evidence.py outline  --root <project> [PATH ...] [--glob PATTERN] [--max-lines 120] [--max-chars 24000]
     python evidence.py sample   <document.md> --n 5 [--seed RUN] [--exclude 12,40-44]
 
 The store is one JSON object per line (JSONL), outside the project by default (the run folder). It replaces the
@@ -36,9 +37,16 @@ pack    the compact packet for one document: its inventory sections (with --inve
         not included: their ids are listed to be checked again.
 snippets several files, line ranges or symbols, and several regexes, in ONE call ("path:10-40", "path::symbol",
         "path"), with line numbers. Sensitive and data files are refused; everything printed is redacted.
+outline the map of one or more files, without their bodies: definitions (functions, classes, components, exports,
+        routes, SQL tables, policies and functions) and the texts a user sees (JSX text, labels, messages, routes),
+        each with its line number, repeated texts once. Read a file whole only when it is short; for the rest, outline
+        first and then `snippets` on the ranges that matter. Same refusals and redaction as snippets.
+add     several --file (one per writer: each writes its own file, the coordinator adds them in one call). A record
+        identical to one already stored (same id, claim and source) is skipped. --skip-invalid lists and skips the
+        records that fail (exit 1) instead of rejecting the whole batch. Prints the ids it added.
 sample  a reproducible sample of claim lines of a document (same document + seed = same lines), skipping the
         lines already in the writer's risk list (--exclude), for the reviewer to look for what was missed.
-Exit codes: 0 ok · 1 stale facts (check) · 2 usage error. Standard library only.
+Exit codes: 0 ok · 1 stale facts (check) or skipped invalid records (add) · 2 usage error. Standard library only.
 """
 from __future__ import annotations
 
@@ -251,19 +259,34 @@ def normalize(raw: dict, src: Source) -> dict:
 def cmd_add(args) -> int:
     root = reporting.resolve_root(args.root)
     src = Source(root)
-    text = sys.stdin.read() if args.file in (None, "-") else Path(args.file).read_text(encoding="utf-8")
-    try:
-        data = json.loads(text)
-    except json.JSONDecodeError:
-        data = [json.loads(ln) for ln in text.splitlines() if ln.strip()]
-    data = data if isinstance(data, list) else [data]
+    data: list = []
+    for name in args.file or ["-"]:
+        text = sys.stdin.read() if name == "-" else Path(name).read_text(encoding="utf-8")
+        try:
+            got = json.loads(text)
+        except json.JSONDecodeError:
+            try:
+                got = [json.loads(ln) for ln in text.splitlines() if ln.strip()]
+            except json.JSONDecodeError as e:
+                raise reporting.UsageError(f"{name}: invalid JSON ({e.msg})") from e
+        data += got if isinstance(got, list) else [got]
     store = Path(args.store)
     records = load(store)
     index = {r["id"]: i for i, r in enumerate(records)}
-    added = replaced = 0
+    added, replaced, same, invalid = [], 0, 0, []
     for raw in data:
-        rec = normalize(raw, src)
+        try:
+            rec = normalize(raw, src)
+        except reporting.UsageError as e:
+            if not args.skip_invalid:
+                raise
+            invalid.append(str(e))
+            continue
         if rec["id"] in index:
+            old = records[index[rec["id"]]]
+            if (old.get("claim"), old.get("source")) == (rec["claim"], rec.get("source")) and not args.replace:
+                same += 1
+                continue
             if not args.replace:
                 raise reporting.UsageError(f"{rec['id']} is already in the store (use --replace to change it)")
             records[index[rec["id"]]] = rec
@@ -271,10 +294,15 @@ def cmd_add(args) -> int:
         else:
             index[rec["id"]] = len(records)
             records.append(rec)
-            added += 1
+            added.append(rec["id"])
     save(store, records)
-    print(f"{added} added, {replaced} replaced · {len(records)} records in {store.name}")
-    return reporting.EXIT_OK
+    print(f"{len(added)} added, {replaced} replaced, {same} already stored, {len(invalid)} skipped · "
+          f"{len(records)} records in {store.name}")
+    if added:
+        print("added: " + " ".join(added))
+    for why in invalid:
+        print(f"skipped: {why}")
+    return 1 if invalid else reporting.EXIT_OK
 
 
 def cmd_verify(args) -> int:
@@ -441,6 +469,99 @@ def cmd_snippets(args) -> int:
     return reporting.EXIT_OK
 
 
+OUTLINE_DEF = re.compile(
+    r"^\s*(?:export\s+(?:default\s+)?)?(?:public\s+|private\s+|protected\s+|internal\s+|static\s+|abstract\s+|"
+    r"final\s+|override\s+|suspend\s+|async\s+|pub(?:\(\w+\))?\s+)*"
+    r"(?:def|class|function\*?|interface|type|enum|struct|trait|impl|module|mixin|extension|fn|func|fun|object)\s+\w"
+    r"|^\s*export\s"
+    r"|^\s*(?:const|let|var|val|final)\s+\w+\s*(?::[^=]+)?=\s*(?:async\s*)?(?:\([^)]*\)\s*(?::[^=]+)?=>|function|\w+\s*=>)"
+    r"|^\s*@\w+(?:\.\w+)*\(\s*['\"]/"
+    r"|^\s*\w+\.(?:get|post|put|patch|delete|route|use)\(\s*['\"]/"
+    r"|^\s*(?:create|alter|drop)\s+(?:or\s+replace\s+)?(?:unique\s+)?"
+    r"(?:table|view|materialized\s+view|function|procedure|policy|trigger|index|type|extension|schema)\b"
+    r"|^\s*(?:grant|revoke)\s", re.I)
+OUTLINE_MARKUP = {".tsx", ".jsx", ".vue", ".svelte", ".html", ".htm", ".astro", ".erb", ".blade.php", ".razor"}
+OUTLINE_COMMENT = ("//", "/*", "*", "#", "--", "<!--", "{/*")
+OUTLINE_SKIP = re.compile(r"(?:className|class|import|from|require|import\(|cn\(|clsx\(|cva\(|twMerge\()\s*[=(]?\s*\{?\s*$")
+OUTLINE_UTILITY = re.compile(r"^[a-z0-9:\-\[\]/.%#!&>()_,=]+$")
+STRING_LIT = re.compile(r"([\"'`])((?:\\.|(?!\1).){2,200}?)\1")
+JSX_TEXT = re.compile(r">([^<>{}]*[A-Za-zÀ-ÿ]{2}[^<>{}]*)<")
+BARE_TEXT = re.compile(r"^\s*[A-Za-zÀ-ÿ¿¡][^<>{}=;()\[\]]*[.!?:A-Za-zÀ-ÿ0-9)]\s*$")
+
+
+def visible_texts(line: str, markup: bool) -> list[str]:
+    """Strings a user may see in one line: literals that read as words or routes, and text between tags."""
+    out = []
+    for m in STRING_LIT.finditer(line):
+        t = m.group(2).strip()
+        if not re.search(r"[A-Za-zÀ-ÿ]", t) or OUTLINE_SKIP.search(line[:m.start()]) or t in ("use client", "use server"):
+            continue
+        if t.startswith(("./", "../", "@/", "~/", "http://", "https://")) or "${" in t and len(t) < 6:
+            continue
+        if t.startswith("/") and not re.fullmatch(r"/[\w\-/\[\]:.]*", t):
+            continue
+        if " " not in t and not t.startswith("/") and (not t[0].isupper() or len(t) > 30 or not t.isalpha()):
+            continue                                        # a key, identifier or code, not a sentence or a title
+        tokens = t.split()
+        if len(tokens) > 1 and all(OUTLINE_UTILITY.match(x) for x in tokens) and any(c in t for c in "-:"):
+            continue                                        # a list of CSS utility classes
+        out.append(t)
+    if markup:
+        out += [m.group(1).strip() for m in JSX_TEXT.finditer(line)
+                if not re.search(r"&&|\|\||==|=>|;", m.group(1))]
+        if BARE_TEXT.match(line) and not STRING_LIT.search(line) and len(line.split()) > 1:
+            out.append(line.strip())
+    return out
+
+
+def outline(text: str, rel: str) -> list[tuple[int, str]]:
+    markup = any(rel.lower().endswith(x) for x in OUTLINE_MARKUP)
+    seen: set[str] = set()
+    entries = []
+    for i, line in enumerate(text.splitlines(), 1):
+        s = line.strip()
+        if not s or s.startswith(OUTLINE_COMMENT) and not s.startswith("#[") or re.match(r"^\s*import\s", line):
+            continue
+        if OUTLINE_DEF.search(line):
+            entries.append((i, s[:160]))
+            continue
+        texts = [t for t in visible_texts(line, markup) if t not in seen]
+        if texts:
+            seen.update(texts)
+            entries.append((i, " · ".join(f"«{t[:120]}»" for t in texts)))
+    return entries
+
+
+def cmd_outline(args) -> int:
+    root = reporting.resolve_root(args.root)
+    src = Source(root)
+    rels = [Source.clean(p) for p in args.paths]
+    if args.glob:
+        rx = paths.glob_to_regex(args.glob)
+        rels += [r for r in src.walker.files() if rx.search(r) and r not in rels]
+    if not rels:
+        raise reporting.UsageError("name files or a --glob")
+    out: list[str] = []
+    for rel in rels:
+        why = src.refused(rel)
+        if why:
+            out.append(f"## {rel}\n(refused: {why})\n")
+            continue
+        text = src.text(rel)
+        entries = outline(text, rel)
+        n = len(text.splitlines())
+        shown = entries[: args.max_lines]
+        cut = f", first {len(shown)} of {len(entries)} entries" if len(entries) > len(shown) else ""
+        out.append(f"## {rel} ({n} lines{cut})")
+        out += [f"{i:>5}  {security.redact(t)}" for i, t in shown] + [""]
+    text = "\n".join(out)
+    if len(text) > args.max_chars:
+        text = text[: args.max_chars].rsplit("\n", 1)[0] + \
+            f"\n\n[outline cut at {args.max_chars} characters: pass fewer files or a narrower --glob]"
+    print(text)
+    return reporting.EXIT_OK
+
+
 CLAIM_LINE = re.compile(r"^\s*(?:[-*+]\s+|\d+[.)]\s+|\|)?.*[A-Za-zÁÉÍÓÚáéíóúñÑ].*")
 
 
@@ -475,8 +596,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("add")
-    p.add_argument("store"), p.add_argument("--root", required=True), p.add_argument("--file")
-    p.add_argument("--replace", action="store_true")
+    p.add_argument("store"), p.add_argument("--root", required=True), p.add_argument("--file", action="append")
+    p.add_argument("--replace", action="store_true"), p.add_argument("--skip-invalid", action="store_true")
     p = sub.add_parser("verify")
     p.add_argument("store"), p.add_argument("ids", nargs="+"), p.add_argument("--status", required=True)
     p.add_argument("--by", required=True)
@@ -491,12 +612,15 @@ def main() -> int:
     p.add_argument("--root", required=True), p.add_argument("specs", nargs="*")
     p.add_argument("--grep", action="append"), p.add_argument("--glob")
     p.add_argument("--max-lines", type=int, default=60), p.add_argument("--max-hits", type=int, default=200)
+    p = sub.add_parser("outline")
+    p.add_argument("--root", required=True), p.add_argument("paths", nargs="*"), p.add_argument("--glob")
+    p.add_argument("--max-lines", type=int, default=120), p.add_argument("--max-chars", type=int, default=24000)
     p = sub.add_parser("sample")
     p.add_argument("document"), p.add_argument("--n", type=int, default=5), p.add_argument("--seed", default="0")
     p.add_argument("--exclude")
     args = ap.parse_args()
     return {"add": cmd_add, "verify": cmd_verify, "check": cmd_check, "pack": cmd_pack, "snippets": cmd_snippets,
-            "sample": cmd_sample}[args.cmd](args)
+            "outline": cmd_outline, "sample": cmd_sample}[args.cmd](args)
 
 
 if __name__ == "__main__":

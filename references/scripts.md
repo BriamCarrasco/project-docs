@@ -66,19 +66,22 @@ Cruza las citas y las **negritas** del manual con los textos del código y las t
 
 ```bash
 python scripts/evidence.py add "<run>/evidence.jsonl" --root "<proyecto>" --file hechos.json      # o JSON por stdin
+python scripts/evidence.py add "<run>/evidence.jsonl" --root "<proyecto>" --file tasks/w-a.facts.json --file tasks/w-b.facts.json --skip-invalid
 python scripts/evidence.py verify "<run>/evidence.jsonl" H1 R2 --status model-verified --by revisor-srs
 python scripts/evidence.py check "<run>/evidence.jsonl" --root "<proyecto>" --update
 python scripts/evidence.py pack "<run>/evidence.jsonl" --root "<proyecto>" --doc manual --inventory "<run>/inventario.md"
 python scripts/evidence.py snippets --root "<proyecto>" lib/a.dart:10-40 lib/b.dart::borrar --grep "onDelete|cascade"
+python scripts/evidence.py outline --root "<proyecto>" src/actions/usuarios.ts --glob "supabase/migrations/*.sql"
 python scripts/evidence.py sample docs/10-usuario/MANUAL-DE-USUARIO.md --n 8 --seed <run> --exclude 40-44,90
 ```
 
 El almacén de evidencias de la ejecución (`hallazgos.md` § 2): un registro JSON por línea, con ID estable, tipo (`fact`, `finding`, `term`), dominio, afirmación, fuente, rango o símbolo, extracto opcional (`"excerpt": true`, 12 líneas como máximo), hashes de la fuente y del rango, condición, estado, consumidores, dependencias y `risk`.
 
-- `add` rechaza archivos sensibles o de datos, rutas fuera del proyecto, rangos o símbolos inexistentes y estados verificados (eso es `verify`, con quién lo comprobó). Redacta los secretos de afirmaciones y extractos.
+- `add` rechaza archivos sensibles o de datos, rutas fuera del proyecto, rangos o símbolos inexistentes y estados verificados (eso es `verify`, con quién lo comprobó). Redacta los secretos de afirmaciones y extractos. Acepta varios `--file` (uno por redactor: escriben cada uno el suyo y el coordinador los agrega juntos, sin escrituras simultáneas al almacén); ignora un registro idéntico a uno guardado; con `--skip-invalid` lista y salta los inválidos (salida 1) en vez de rechazar la tanda. Imprime los IDs agregados, para `verify`.
 - `check` recalcula los hashes sobre el árbol de trabajo (incluye cambios sin commit): un hecho cuyo rango cambió queda viejo, y también los que dependen de él; dice qué documentos los usan. Salida 1 si hay viejos.
 - `pack` arma el paquete de un documento: sus secciones del inventario, el catálogo y los hechos vigentes de sus dominios o que lo nombran como consumidor, agrupados por estado. Los viejos quedan fuera, con su ID para volver a comprobarlos. `--max-chars` lo acota.
 - `snippets` trae varios archivos, rangos (`ruta:10-40`), símbolos (`ruta::nombre`, hasta el fin del bloque) y patrones (`--grep`, repetible, con `--glob`) **en una sola llamada**, con números de línea, sin abrir archivos sensibles y con los valores redactados.
+- `outline` da el mapa de uno o más archivos sin sus cuerpos: definiciones (funciones, clases, componentes, exportaciones, rutas, tablas, políticas y funciones SQL) y los textos que ve el usuario (texto JSX, etiquetas, mensajes, rutas), cada uno con su línea; un texto repetido sale una vez. Acepta rutas y `--glob`, y se corta en `--max-chars` (24 000 por omisión) con aviso. En las mediciones, un componente de 16 k caracteres queda en 2 k y 45 migraciones (142 k) caben en 24 k. Con eso se eligen los rangos para `snippets`; un archivo se lee completo solo si es corto.
 - `sample` elige líneas con afirmaciones de un documento de forma reproducible (mismo documento y semilla, misma muestra), sin las de la lista de riesgo.
 
 ## run_state.py
@@ -117,7 +120,8 @@ Dónde se fue el consumo de una ejecución, desde la transcripción de la sesió
 
 - **Tokens por separado:** entrada no cacheada, creación de caché, lectura de caché y salida; totales y por fase, documento, modelo y agente. La lectura de caché no se suma a la entrada nueva: cuesta distinto.
 - **Llamadas** al modelo y a herramientas por agente, número de agentes y reanudaciones; **tamaño de contexto** por llamada (mediana, p95 y máximo, y su evolución por agente); herramientas usadas y el volumen de sus resultados; archivos y rangos leídos, los que un mismo agente volvió a leer y los que leyeron varios agentes; caracteres que recibió la sesión principal de sus subagentes.
-- **Métrica principal:** el consumo por documento entregado (los de `docs/` escritos o editados, o `--deliverables N`) y, con `--rates` (precios por millón de tokens por modelo), un costo ponderado. No deduce cuotas de suscripción. La proporción de corrección queda como métrica secundaria.
+- **Lecturas masivas** («Bulk results»): los resultados de herramientas de más de 15 000 caracteres (un archivo entero o varios volcados de una vez), cuántos son, qué parte del volumen leído representan y qué agentes los hicieron. Son la principal fuente de entrada nueva y de contextos grandes; la cura es `outline` + `snippets`.
+- **Métrica principal:** el consumo por documento entregado (los de `docs/` escritos o editados con una herramienta de edición o por consola: redirección, `tee`, `sed -i`, `Set-Content` o un script que abre el archivo para escribir; sin contar archivos de trabajo ocultos como `.inventario-manual.md` ni documentación de terceros en `node_modules`; o `--deliverables N`) y, con `--rates` (precios por millón de tokens por modelo), un costo ponderado. No deduce cuotas de suscripción. La proporción de corrección queda como métrica secundaria.
 - **Deduplicación:** un mensaje que el streaming escribió varias veces cuenta una vez, con su uso final; un subagente o un mensaje que aparece en dos sesiones (una rama y su origen) se cuenta una vez; los mensajes que una rama copió de su origen no se cuentan salvo `--include-inherited`.
 - **Fases:** explícitas si la descripción del agente lleva `[pd:<fase>:<doc>]` (`large-projects.md`); si no, heurísticas (palabras de la descripción; en la sesión principal, las herramientas de cada llamada), y `unknown` si nada coincide. El informe dice qué parte del consumo tiene cada origen. Una edición después de una revisión no prueba una corrección. Las compactaciones de contexto son llamadas cuyo uso la transcripción no registra.
 

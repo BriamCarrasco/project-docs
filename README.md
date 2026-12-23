@@ -99,6 +99,7 @@ python scripts/scan_risks.py <proyecto> > riesgos.md               # hallazgos a
 python scripts/check_docs.py <proyecto> --summary                  # enlaces, anclas, comandos, secretos, pendientes
 python scripts/check_ui_texts.py <proyecto> --strict               # textos del manual frente a la interfaz
 python scripts/check_drift.py <proyecto>                           # documentos que pueden estar desactualizados
+python scripts/evidence.py outline --root <proyecto> --glob "src/actions/*"          # mapa sin cuerpos: definiciones y textos
 python scripts/evidence.py snippets --root <proyecto> a.py:10-40 b.py::f --grep "x|y"   # varias consultas en una
 python scripts/run_state.py estimate --root <proyecto> --docs manual,srs          # presupuesto aproximado
 python scripts/cost_report.py <sesión>.jsonl                       # consumo por documento, fase, agente y herramienta
@@ -156,7 +157,7 @@ La estructura completa, con todos los documentos posibles, está en [`references
 |---|---|
 | `SKILL.md` | Punto de entrada: elegir el modo, qué documento corresponde a cada pedido, qué guía leer en cada etapa, el flujo de CREATE y las reglas que valen siempre (evidencia, seguridad, preguntas, verificación). |
 | `references/` | Una guía por documento (estructura, de dónde sale cada dato, verificación) y guías transversales: `style.md` (forma, carpetas, anclas), `evidence.md` (niveles de evidencia y pendientes), `workflows.md` (los cinco modos), `claim-review.md`, `large-projects.md` (reparto entre subagentes), `maintenance.md` (manifiesto y desactualización), `project-profiles.md`, `hallazgos.md` (errores que se buscan antes de escribir) y `scripts.md`. Se cargan solo cuando la etapa las necesita. |
-| `scripts/` | Procesamiento determinista: `scan_project.py` (inventario, con escáneres en `scanners/`), `scan_risks.py` (hallazgos antes de escribir), `evidence.py` (almacén de evidencias, paquetes por documento, consultas agrupadas, muestras), `run_state.py` (manifiesto de ejecución, presupuestos, reanudación), `cost_report.py` (consumo de una ejecución), `check_docs.py`, `check_ui_texts.py`, `check_drift.py`, y utilidades comunes en `common/` (rutas seguras, Markdown, redacción de secretos, informes). |
+| `scripts/` | Procesamiento determinista: `scan_project.py` (inventario, con escáneres en `scanners/`), `scan_risks.py` (hallazgos antes de escribir), `evidence.py` (almacén de evidencias, paquetes por documento, mapas de archivos, consultas agrupadas, muestras), `run_state.py` (manifiesto de ejecución, presupuestos, reanudación), `cost_report.py` (consumo de una ejecución), `check_docs.py`, `check_ui_texts.py`, `check_drift.py`, y utilidades comunes en `common/` (rutas seguras, Markdown, redacción de secretos, informes). |
 | `tests/` | Pruebas con `unittest` sobre proyectos y repositorios Git temporales. |
 
 Los scripts entregan salidas compactas para gastar menos contexto sin perder evidencia: `scan_project.py --summary` y `--sections` leen solo las secciones del inventario que necesita cada documento, y `check_docs.py --summary` agrupa los avisos. El inventario completo se genera una vez por ejecución y queda guardado para consultarlo.

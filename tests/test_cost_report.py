@@ -138,6 +138,31 @@ class Cost(ProjectCase):
         w = next(a for a in d["agents"] if a["key"] == "agent-w")
         self.assertEqual((w["calls"], w["tool_calls"], w["result_chars"]), (3, 3, 2050))
 
+    def test_bulk_results_and_documents_written_by_shell(self):
+        self.lines("s.jsonl", [msg("m1", 1)])
+        self.agent("w", "[pd:write:data] Diccionario", [
+            user("brief"),
+            tool("w1", "Bash", 1, tid="b1", command="cd /p; cat src/a.ts src/b.ts | head -c 29500"),
+            result("b1", "x" * 29_000),
+            tool("w2", "Bash", 1, tid="b2", command="grep -n x src"), result("b2", "y" * 200),
+            tool("w3", "Bash", 1, tid="b3", command="cat > docs/PLAN-DE-PRUEBAS.md <<'EOF'\n# Plan\nEOF"),
+            result("b3", ""),
+            tool("w4", "Bash", 1, tid="b4", command="python - <<'E'\np='docs/DICCIONARIO-DE-DATOS.md'\n"
+                                                    "t=open(p).read()\nopen(p,'w').write(t)\nE"), result("b4", ""),
+            tool("w5", "Bash", 1, tid="b5", command="sed -i 's/a/b/' docs/.inventario-manual.md "
+                                                    "node_modules/x/docs/guide.md"), result("b5", ""),
+            tool("w6", "Bash", 1, tid="b6", command="cat docs/ARQUITECTURA.md > /tmp/copia.md"), result("b6", ""),
+            tool("w7", "PowerShell", 1, tid="b7", command="Set-Content -Path docs\\MANUAL.md -Value $t"),
+            result("b7", "")])
+        d = self.report()
+        b = d["bulk_results"]
+        self.assertEqual((b["count"], b["chars"], b["results"]), (1, 29_000, 7))
+        w = next(a for a in d["agents"] if a["key"] == "agent-w")
+        self.assertEqual((w["bulk_results"], w["bulk_chars"]), (1, 29_000))
+        self.assertEqual(d["per_deliverable"]["documents"],
+                         ["diccionario-de-datos.md", "manual.md", "plan-de-pruebas.md"])
+        self.assertIn("Bulk results (over 15 k chars): 1 of 7", run("cost_report.py", str(self.root / "s.jsonl")).stdout)
+
     def test_weighted_cost_and_deliverables(self):
         self.lines("s.jsonl", [msg("m1", 1_000_000, new=1_000_000, cache=1_000_000)])
         self.files({"rates.json": json.dumps({"m-a": {"input": 3, "cache_write": 3.75, "cache_read": 0.3,
