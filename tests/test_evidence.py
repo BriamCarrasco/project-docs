@@ -175,6 +175,29 @@ class Evidence(ProjectCase):
         self.assertIn("[outline cut at 80", short)
         self.assertEqual(run("evidence.py", "outline", "--root", str(self.root)).returncode, 2)
 
+    def test_outline_typed_methods_and_translation_keys(self):
+        dart = ("class HomeScreen extends StatelessWidget {\n"
+                "  const HomeScreen({super.key});\n\n"
+                "  @override\n"
+                "  Widget build(BuildContext context) {\n"
+                "    final x = compute(1);\n"
+                "    return Scaffold(\n"
+                "      body: Text(context.l10n.seeLibrary),\n"
+                "    );\n  }\n\n"
+                "  Future<void> cargar() async {\n    await repo.load();\n  }\n\n"
+                "  static Book? fromJson(Object? json) => null;\n"
+                "  String get title => AppLocalizations.of(context)!.appTitle;\n}\n")
+        ts = ("function avisar(p: string) {\n  void copiar(p).then((ok) => {\n    toast(t('users.copied'));\n"
+              "  });\n}\n")
+        self.files({"lib/home.dart": dart, "src/a.ts": ts})
+        out = run("evidence.py", "outline", "--root", str(self.root), "lib/home.dart", "src/a.ts").stdout
+        for want in ("    1  class HomeScreen", "    5  Widget build(BuildContext context) {",
+                     "   12  Future<void> cargar() async {", "   16  static Book? fromJson(Object? json) => null;",
+                     "l10n:seeLibrary", "l10n:appTitle", "    1  function avisar", "l10n:users.copied"):
+            self.assertIn(want, out)
+        for noise in ("final x", "return Scaffold", "await repo", "void copiar"):
+            self.assertNotIn(noise, out)
+
     def test_add_merges_several_files_skips_identical_and_invalid(self):
         self.base()
         a = [{"domain": "data", "claim": "Borrar es definitivo", "source": "lib/repo.py", "lines": "2",

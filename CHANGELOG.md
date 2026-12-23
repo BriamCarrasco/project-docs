@@ -2,7 +2,20 @@
 
 ## [Sin publicar]
 
+### Agregado
+- `INSTALACION.md`: requisitos, dónde instalar (global o por proyecto), instalación con Git o desde el zip de una versión, comprobación, actualización, desinstalación y problemas frecuentes.
+
+### Corregido
+- `check_drift.py`: un documento verificado en un commit y revisado después sin Git quedaba «sin cambios» si tenía huellas, aunque hubieran cambiado otras fuentes: esas huellas cubren solo los archivos que no estaban en el commit. Ahora queda «no verificable», con el motivo.
+- `scan_project.py`: los scripts de Python que se ejecutan directamente (`if __name__ == "__main__":`) no aparecían como puntos de entrada.
+- `scan_risks.py`: buscaba sus patrones también en comentarios, docstrings y definiciones de expresiones regulares, y un comentario como «devuelve 501» o un ejemplo en un docstring se volvían hallazgos. Ahora esas líneas se saltan, con la numeración intacta. Además, `NOT_IMPLEMENTED` distingue mayúsculas (ya no coincide con un identificador `not_implemented`) y `raise NotImplementedError(...)` ya no se confunde con la definición de un método.
+- README: indicaba descargar un `project-docs.zip` adjunto a la última versión, que la `0.1.0` no tiene. Ahora la instalación sin Git usa el zip que GitHub genera en cada versión (con su carpeta contenedora), en la guía de instalación. También decía que CREATE propone «perfil y lista de documentos»: ahora dice que propone el núcleo con prioridades.
+- `run_state.py` aceptaba cualquier nombre de documento: un error de tipeo (`backup` por `backups`) dejaba el documento sin paquete ni costo atribuido. Ahora lo rechaza y sugiere el nombre correcto.
+
 ### Cambiado
+- `run_state.py`: coeficientes del presupuesto recalibrados con una ejecución medida de 10 documentos (estimaba 539 llamadas y 62 M de lectura de caché; fueron 176 y 32 M). Siguen siendo una estimación.
+- `evidence.py outline` reconoce métodos con tipo de retorno (Dart, Java, Kotlin, C#: `Widget build(...)`, `Future<void> cargar() async`) y las claves de traducción (`context.l10n.clave`, `AppLocalizations.of(context)!.clave`, `t('clave')`, `'clave'.tr()`), que en una app traducida son todos los textos de la interfaz. Antes, una pantalla Flutter quedaba reducida a sus clases.
+- `SKILL.md`: descripción más corta (quedaba a 12 caracteres del límite de 1 024) y lista de errores a evitar sin las reglas que ya están en el cuerpo, para cargar menos en cada uso.
 - La detección de bugs no se pierde con la lectura por mapas: la lógica de permisos, acciones destructivas, validaciones y persistencia se lee completa (servidor y cliente), no solo con `outline`. Redactores y revisores informan los posibles errores del código en un campo `problemas_del_codigo` (qué hace, dónde, por qué parece un error, efecto y severidad), separados de las afirmaciones falsas; el coordinador los junta, pregunta los que dependen de una decisión y los lista en el resumen final.
 - La skill recomienda antes de hacer: a cada documento candidato le da una prioridad (alta, media o baja) con un motivo del proyecto (quién lo lee, qué pasa si no existe, si algo más barato lo cubre, si el existente dice algo falso) y su costo estimado (`project-profiles.md` § Priorizar). La opción recomendada de la pregunta de alcance es el núcleo del perfil (uno a tres documentos: arquitectura y manual de usuario en una web empresarial, arquitectura y API en un backend, README y API en una librería, README y manual en una app local-first, el README en un proyecto pequeño), más solo lo de prioridad alta con una señal concreta; nunca «todo» por defecto. La tabla de perfiles reemplaza «requerido» por «núcleo»; los de prioridad baja se ofrecen como «para después» o como una sección de otro documento. Al poner al día, primero los documentos que dicen algo falso. AUDIT ordena los faltantes por prioridad y el resumen final nombra lo que quedó para después.
 

@@ -210,10 +210,14 @@ def analyse(root: Path, manifest_rel: str, data: dict, git: Git) -> list[dict]:
         changes: list[dict] = []
         if base:
             if not git.ok:
-                if not fps:
-                    res.update(status="no-verificable", reasons=res["reasons"] + ["Git is not available and there are no fingerprints"])
-                    results[d["id"]] = res
-                    continue
+                # Verified at a commit: its fingerprints, if any, cover only the files that were uncommitted then.
+                # Comparing them alone would miss changes to every other source and new files ("sin-cambios" wrongly).
+                why = ("its fingerprints cover only the files that were uncommitted when it was verified" if fps
+                       else "there are no fingerprints")
+                res.update(status="no-verificable",
+                           reasons=res["reasons"] + [f"verified at commit {base[:12]} but Git is not available: {why}"])
+                results[d["id"]] = res
+                continue
             elif not git.has_commit(base):
                 why = "the repository is a shallow clone" if git.shallow else "the commit is not in this repository (rewritten history?)"
                 res.update(status="no-verificable", reasons=res["reasons"] + [f"base commit {base[:12]} not available: {why}"])

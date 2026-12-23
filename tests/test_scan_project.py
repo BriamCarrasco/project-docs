@@ -255,6 +255,16 @@ class AmbiguousFolders(ProjectCase):
         self.assertEqual(data["langs"].get("PHP"), 1)
 
 
+class PythonScripts(ProjectCase):
+    def test_scripts_run_directly_are_entry_points(self):
+        main = 'def main():\n    pass\n\n\nif __name__ == "__main__":\n    main()\n'
+        self.files({"tools/exportar.py": main, "tools/lib/util.py": "def ayuda():\n    return 1\n",
+                    "tests/test_exportar.py": main, "tools/notas.py": "# if __name__ == '__main__': no aplica\n"})
+        code, data = run_json("scan_project.py", str(self.root))
+        self.assertEqual(code, 0)
+        self.assertEqual(data["entry_points"], ["tools/exportar.py"])
+
+
 class Stacks(ProjectCase):
     def test_flutter(self):
         self.files({

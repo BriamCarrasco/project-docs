@@ -49,14 +49,31 @@ SKILL = Path(__file__).resolve().parents[1]
 METRICS = ("calls", "new_input", "cache_read", "output")
 STATUSES = ("pending", "running", "done", "needs-review", "blocked", "verified")
 PHASES = ("exploration", "writing", "review", "correction", "integration", "coordination")
-# Starting coefficients per document, writing + selective review included (tokens; calls = model calls).
-# Calibrate with cost_report.py on your own runs; they are design targets, not measurements.
-BASE = {"normal": {"calls": 30, "new_input": 150_000, "cache_read": 3_000_000, "output": 30_000},
-        "large": {"calls": 60, "new_input": 300_000, "cache_read": 8_000_000, "output": 70_000}}
-SHARED = {"calls": 25, "new_input": 120_000, "cache_read": 2_500_000, "output": 15_000}   # scan, facts, coordination
+# Coefficients per document, writing + selective review included (tokens; calls = model calls), at scale 1.0.
+# Calibrated on ONE measured run with this flow (10 documents, 3 of them large, ~380 code files, 4 grouped writers
+# and 3 reviewers): 176 calls, 3.0 M new input, 32 M cache read, 422 k output. The estimate reproduces it within
+# ~30 % (calls) and ~10 % (tokens). Recalibrate with cost_report.py on your own runs: still an estimate.
+BASE = {"normal": {"calls": 10, "new_input": 160_000, "cache_read": 1_300_000, "output": 22_000},
+        "large": {"calls": 20, "new_input": 320_000, "cache_read": 2_600_000, "output": 45_000}}
+# Scan, facts, questions and coordination: the main session of that run was a third of its cache reads.
+SHARED = {"calls": 45, "new_input": 300_000, "cache_read": 9_000_000, "output": 60_000}
 PHASE_SHARE = {"exploration": .15, "writing": .5, "review": .2, "correction": .05, "integration": .03,
                "coordination": .07}
 LARGE_DEFAULT = {"manual", "srs", "data", "architecture"}
+
+
+def doc_ids(raw: str | None, what: str = "--docs") -> list[str]:
+    """Document ids, checked against the ones evidence.py and cost_report.py use: a typo ("backup" for "backups")
+    would leave a document without its packet and its cost."""
+    import difflib  # noqa: PLC0415
+    import evidence  # noqa: PLC0415
+    ids = [d.strip() for d in (raw or "").split(",") if d.strip()]
+    for d in ids:
+        if d not in evidence.DOCS:
+            near = difflib.get_close_matches(d, list(evidence.DOCS), n=1, cutoff=0.6)
+            hint = f"; did you mean '{near[0]}'?" if near else ""
+            raise reporting.UsageError(f"{what}: unknown document '{d}'{hint} (known: {', '.join(evidence.DOCS)})")
+    return ids
 
 
 def now() -> str:
@@ -65,14 +82,13 @@ def now() -> str:
 
 def skill_version() -> str:
     try:
-        for line in (SKILL / "CHANGELOG.md").read_text(encoding="utf-8").splitlines():
-            m = re.match(r"## \[(\d[^\]]*)\]", line)
-            if m:
-                return m.group(1) + (" + unreleased changes" if "## [Sin publicar]" in
-                                     (SKILL / "CHANGELOG.md").read_text(encoding="utf-8") else "")
+        text = (SKILL / "CHANGELOG.md").read_text(encoding="utf-8")
     except OSError:
-        pass
-    return "unknown"
+        return "unknown"
+    m = re.search(r"^## \[(\d[^\]]*)\]", text, re.M)
+    if not m:
+        return "unknown"
+    return m.group(1) + (" + unreleased changes" if "## [Sin publicar]" in text else "")
 
 
 def snapshot(root: Path) -> dict:
@@ -157,8 +173,8 @@ def print_budget(b: dict) -> None:
 
 def cmd_estimate(args) -> int:
     root = reporting.resolve_root(args.root)
-    docs = [d.strip() for d in args.docs.split(",") if d.strip()]
-    large = set(filter(None, (args.large or "").split(","))) or (LARGE_DEFAULT & set(docs))
+    docs = doc_ids(args.docs)
+    large = set(doc_ids(args.large, "--large")) or (LARGE_DEFAULT & set(docs))
     print_budget(estimate(root, docs, large, Path(args.store) if args.store else None))
     return reporting.EXIT_OK
 
@@ -180,8 +196,8 @@ def cmd_init(args) -> int:
         raise reporting.UsageError("the run folder must be outside the project (the scratchpad or %TEMP%)")
     if (run_dir / "run.json").exists() and not args.force:
         raise reporting.UsageError(f"{run_dir}/run.json exists: resume it with `status`, or pass --force")
-    docs = [d.strip() for d in args.docs.split(",") if d.strip()]
-    large = set(filter(None, (args.large or "").split(","))) or (LARGE_DEFAULT & set(docs))
+    docs = doc_ids(args.docs)
+    large = set(doc_ids(args.large, "--large")) or (LARGE_DEFAULT & set(docs))
     store = Path(args.store) if args.store else run_dir / "evidence.jsonl"
     budget = estimate(root, docs, large, store)
     if args.budget_file:
@@ -200,6 +216,8 @@ def cmd_task(args) -> int:
     data = load(run_dir)
     t = data["tasks"].setdefault(args.id, {"id": args.id, "status": "pending", "deps": [], "outputs": {},
                                            "pending": [], "created": now()})
+    if args.doc is not None:
+        doc_ids(args.doc, "--doc")
     for k in ("doc", "phase", "note", "review_of"):
         v = getattr(args, k)
         if v is not None:

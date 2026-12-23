@@ -52,6 +52,16 @@ class WithGit(DriftBase):
         self.assertEqual(code, 0, docs)
         self.assertTrue(all(d["status"] == "sin-cambios" for d in docs.values()))
 
+    def test_verified_at_a_commit_then_no_git_is_not_verifiable(self):
+        (self.root / "src/core/motor.ts").write_text("sin commit\n", encoding="utf-8")   # fingerprinted as dirty
+        self.assertEqual(run("check_drift.py", str(self.root), "--mark-verified", "all").returncode, 0)
+        (self.root / ".git").rename(self.root.parent / "git-oculto")                     # Git no longer sees a repo
+        (self.root / "config.yml").write_text("x: 2\n", encoding="utf-8")              # a committed source changes
+        code, docs = self.statuses()
+        self.assertEqual(docs["arquitectura"]["status"], "no-verificable")              # not "sin-cambios"
+        self.assertIn("uncommitted", " ".join(docs["arquitectura"]["reasons"]))
+        self.assertEqual(docs["api"]["status"], "no-verificable")
+
     def test_committed_related_and_unrelated_changes(self):
         run("check_drift.py", str(self.root), "--mark-verified", "all")
         (self.root / "otro/README.txt").write_text("cambio\n", encoding="utf-8")

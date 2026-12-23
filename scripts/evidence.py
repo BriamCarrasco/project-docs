@@ -37,8 +37,9 @@ pack    the compact packet for one document: its inventory sections (with --inve
         not included: their ids are listed to be checked again.
 snippets several files, line ranges or symbols, and several regexes, in ONE call ("path:10-40", "path::symbol",
         "path"), with line numbers. Sensitive and data files are refused; everything printed is redacted.
-outline the map of one or more files, without their bodies: definitions (functions, classes, components, exports,
-        routes, SQL tables, policies and functions) and the texts a user sees (JSX text, labels, messages, routes),
+outline the map of one or more files, without their bodies: definitions (functions, typed methods, classes,
+        components, exports, routes, SQL tables, policies and functions), the texts a user sees (JSX text, labels,
+        messages, routes) and the translation keys the code uses (l10n:key; their texts are in the catalogs),
         each with its line number, repeated texts once. Read a file whole only when it is short; for the rest, outline
         first and then `snippets` on the ranges that matter. Same refusals and redaction as snippets.
 add     several --file (one per writer: each writes its own file, the coordinator adds them in one call). A record
@@ -480,6 +481,23 @@ OUTLINE_DEF = re.compile(
     r"|^\s*(?:create|alter|drop)\s+(?:or\s+replace\s+)?(?:unique\s+)?"
     r"(?:table|view|materialized\s+view|function|procedure|policy|trigger|index|type|extension|schema)\b"
     r"|^\s*(?:grant|revoke)\s", re.I)
+# Typed methods and functions (Dart, Java, Kotlin, C#, Swift, TS class members): modifiers, a return type, a name
+# and "(" — a declaration line, not a call: no keyword first, no "=" or ":" before the name, and it ends opening a
+# body, an arrow or a parameter list.
+TYPED_DEF = re.compile(
+    r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:static|final|const|external|factory|abstract|override|public|private|"
+    r"protected|internal|virtual|sealed|open|suspend|async|readonly|partial|unsafe|extern|new)\s+)*"
+    r"(?:[\w$.]+(?:<[^()=]*>)?[?!]?(?:\[\])*\s+)+(?:get\s+|set\s+|operator\s*\S+\s*)?[\w$]+\s*(?:<[^()=]*>)?\s*\("
+    r"[^;=]*(?:\)\s*(?:async\*?|sync\*?|throws\s+[\w.,\s]+|const)?\s*(?:\{|=>.*|:.*\{)\s*$|,?\s*$)")
+NOT_A_DEF = re.compile(r"^\s*(?:return|new|await|throw|if|else|for|foreach|while|switch|case|yield|print|assert|"
+                       r"using|catch|do|try|in|is|as|var|val|let|const\s+\w+\s*\()\b")
+# Translation keys: the visible texts of a translated interface live in the catalogs (ARB, JSON, .strings), and
+# the code names them by key. The outline lists the key; check_ui_texts.py resolves it.
+L10N_KEY = re.compile(
+    r"(?:\bl10n|AppLocalizations\.of\([^)]*\)!?|\bS\.of\([^)]*\)|\bS\.current|\bloc|\bstrings|\bR\.string|"
+    r"\bLocaleKeys)\.(\w+)"
+    r"|(?<![\w.])(?:\$?t|i18n\.t|translate|tr|intl\.formatMessage)\(\s*\{?\s*(?:id:\s*)?['\"]([\w.\-]+)['\"]"
+    r"|['\"]([\w.\-]+)['\"]\s*\.tr\(")
 OUTLINE_MARKUP = {".tsx", ".jsx", ".vue", ".svelte", ".html", ".htm", ".astro", ".erb", ".blade.php", ".razor"}
 OUTLINE_COMMENT = ("//", "/*", "*", "#", "--", "<!--", "{/*")
 OUTLINE_SKIP = re.compile(r"(?:className|class|import|from|require|import\(|cn\(|clsx\(|cva\(|twMerge\()\s*[=(]?\s*\{?\s*$")
@@ -522,13 +540,15 @@ def outline(text: str, rel: str) -> list[tuple[int, str]]:
         s = line.strip()
         if not s or s.startswith(OUTLINE_COMMENT) and not s.startswith("#[") or re.match(r"^\s*import\s", line):
             continue
-        if OUTLINE_DEF.search(line):
+        if OUTLINE_DEF.search(line) or (TYPED_DEF.match(line) and not NOT_A_DEF.match(line)
+                                        and not re.search(r"\)\s*\.\w", line)):      # a chained call, not a def
             entries.append((i, s[:160]))
             continue
-        texts = [t for t in visible_texts(line, markup) if t not in seen]
+        keys = [f"l10n:{next(g for g in m.groups() if g)}" for m in L10N_KEY.finditer(line)]
+        texts = [t for t in keys + visible_texts(line, markup) if t not in seen]
         if texts:
             seen.update(texts)
-            entries.append((i, " · ".join(f"«{t[:120]}»" for t in texts)))
+            entries.append((i, " · ".join(t if t.startswith("l10n:") else f"«{t[:120]}»" for t in texts)))
     return entries
 
 

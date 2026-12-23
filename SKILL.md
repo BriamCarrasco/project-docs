@@ -1,16 +1,15 @@
 ---
 name: project-docs
 description: >-
-  Documenta proyectos de software en Markdown a partir del código real, en carpetas dentro de docs/: requisitos
-  (SRS), arquitectura, integraciones, datos, API, desarrollo, despliegue, publicación de versiones,
-  operación, respaldos, solución de problemas, pruebas, roles y permisos, seguridad, privacidad, manual de
-  usuario, README, CHANGELOG, CONTRIBUTING, ADR y comentarios en el código. Úsala siempre que pidan documentar
-  un proyecto, sistema, módulo o API, escribir o actualizar cualquiera de esos documentos, o "dejar
-  documentado" algo para el equipo, el cliente, TI o una auditoría, aunque no digan "documentación". También
-  para auditar, validar, completar, reorganizar o poner al día documentación existente tras cambios en el
-  código. Triggers: "documenta el proyecto", "manual de usuario", "requisitos", "diccionario de datos", "matriz
-  de permisos", "plan de pruebas", "respaldos", "cómo se despliega", "cómo se publica", "revisa la
-  documentación", "¿la doc está al día?", "README", "document this repo".
+  Documenta proyectos de software en Markdown desde el código real, en docs/: requisitos (SRS), arquitectura,
+  integraciones, datos, API, desarrollo, despliegue, publicación, operación, respaldos, solución de problemas,
+  pruebas, roles y permisos, seguridad, privacidad, manual de usuario, README, CHANGELOG, CONTRIBUTING, ADR y
+  comentarios. Úsala cuando pidan documentar un proyecto, módulo o API, escribir o actualizar uno de esos
+  documentos o "dejar documentado" algo para el equipo, el cliente, TI o una auditoría, aunque no digan
+  "documentación"; también para auditar, validar, completar, reorganizar o poner al día la documentación.
+  Triggers: "documenta el proyecto", "manual de usuario", "diccionario de datos", "matriz de permisos", "plan
+  de pruebas", "cómo se despliega", "revisa la documentación", "¿la doc está al día?", "README", "document
+  this repo".
 ---
 
 # Project Docs
@@ -112,7 +111,7 @@ Un documento existente no cubre su tema solo por existir. Por cada uno: identifi
 
 ### 3.4. Escribir
 
-Por cada documento: lee su guía en `references/`, sigue su estructura, las reglas de `style.md` y la convención de evidencia de `evidence.md`. Con almacén de evidencias, el punto de partida es el paquete del documento (`evidence.py pack --doc <doc>`): su inventario, el catálogo y los hechos vigentes; lo que descubras y otro documento pueda repetir va al almacén. Lo que sale del código es *Observado*; lo que comprobaste ejecutando, *Verificado*; lo que confirmó el desarrollador, *Confirmado*. Lo *Inferido* se pregunta antes de entregar y nunca se publica. **Comprueba al escribir** (`hallazgos.md` § 4): cada absoluta, conteo, límite y permiso en el código, y si vale con todas las configuraciones; al terminar cada documento, `check_docs.py --files` con 0 errores. Un documento que depende de otro (el plan de pruebas del SRS) empieza cuando aquel ya está revisado y corregido. Si el encargo es grande (3 o más documentos grandes, más de ~150 archivos de código) y puedes lanzar subagentes, sigue `large-projects.md`.
+Por cada documento: lee su guía en `references/`, sigue su estructura, las reglas de `style.md` y la convención de evidencia de `evidence.md`. Con almacén de evidencias, el punto de partida es el paquete del documento (`evidence.py pack --doc <doc>`): su inventario, el catálogo y los hechos vigentes; lo que descubras y otro documento pueda repetir va al almacén (si escribes solo, con `evidence.py add`; un redactor de un encargo grande lo deja en su `tasks/<id>.facts.json` y lo agrega quien coordina). Lo que sale del código es *Observado*; lo que comprobaste ejecutando, *Verificado*; lo que confirmó el desarrollador, *Confirmado*. Lo *Inferido* se pregunta antes de entregar y nunca se publica. **Comprueba al escribir** (`hallazgos.md` § 4): cada absoluta, conteo, límite y permiso en el código, y si vale con todas las configuraciones; al terminar cada documento, `check_docs.py --files` con 0 errores. Un documento que depende de otro (el plan de pruebas del SRS) empieza cuando aquel ya está revisado y corregido. Si el encargo es grande (3 o más documentos grandes, más de ~150 archivos de código) y puedes lanzar subagentes, sigue `large-projects.md`.
 
 ### 3.5. Preguntar al desarrollador, en vez de dejar pendientes
 
@@ -165,19 +164,14 @@ Mide el costo con `cost_report.py` (`scripts.md`): consumo por documento, llamad
 ## 4. Errores a evitar
 
 - **Inventar para completar una plantilla.** Si falta información, pregúntala; si no existe, la sección se omite o dice que no aplica.
-- **Dejar que la revisión final sea el filtro.** Escribir sobre hechos sin comprobar y corregir después cuesta una corrección por documento. Los errores se buscan antes y durante la escritura (`hallazgos.md`); la revisión final confirma.
-- **Tomar los 0 errores de los scripts como prueba de que el documento es correcto.** Solo prueban la estructura y que las citas existen; la verdad de lo afirmado la da la revisión de afirmaciones.
 - **Parafrasear la interfaz.** Botones, campos y mensajes van con el texto exacto del código, en **negrita** (etiquetas) o entre comillas (mensajes). Los términos de otros sistemas y los datos de ejemplo van en `código`, nunca en negrita.
 - **Confundir existencia con funcionamiento.** Un script de pruebas no dice que pasen; un cron de respaldo no garantiza un RPO; un archivo de configuración no dice que producción lo use (`evidence.md`).
 - **Documentar lo planeado como si existiera.** Lo que está en un plan, un TODO del código o un feature flag apagado va como *Planificado*, fuera de la descripción del sistema.
 - **Confundir audiencias.** El manual de usuario no habla de endpoints ni tablas; el manual técnico no explica cómo hacer clic.
 - **Copiar datos reales.** Ni secretos, ni correos o nombres sacados de seeds, fixtures o logs.
 - **Reescribir de más al actualizar.** En UPDATE se cambia lo afectado por el cambio de código, no todo el documento.
-- **Proponer todos los documentos del perfil.** Cada uno cuesta escribirlo y mantenerlo; recomienda los de prioridad alta y deja el resto como opción, con su motivo.
+- **Proponer todos los documentos del perfil.** Cada uno cuesta escribirlo y mantenerlo; recomienda el núcleo del perfil y deja el resto como opción, con su prioridad y motivo.
 - **Ejecutar para comprobar sin permiso.** No instales dependencias, arranques servicios, corras migraciones, despliegues ni restauraciones para verificar un documento sin autorización explícita.
-- **Leer el inventario entero en cada paso.** Escanea una vez y lee extractos (`scripts.md`); el inventario completo queda guardado por si una sección hace falta.
-- **Consultar de a una cosa por llamada.** Cada llamada relee el contexto: agrupa lecturas y búsquedas (`evidence.py snippets`).
-- **Volcar archivos enteros.** `cat` de varios archivos por llamada llena el contexto de cada llamada siguiente: primero `outline`, después `snippets` de los rangos que importan.
-- **Coordinar investigando.** Quien coordina no lee código fuente; lo pide a un agente o lo saca del paquete.
-- **Pasar documentos completos al coordinador.** Los agentes escriben sus resultados en archivos y responden una ruta y una línea; quien coordina lee solo los campos que necesita.
+- **Leer de más.** El inventario entero en cada paso, una consulta por llamada o archivos enteros volcados con `cat`: cada carácter se vuelve a pagar en cada llamada siguiente (§ 3.2).
+- **Coordinar investigando.** Quien coordina no lee código fuente ni documentos completos: lo saca del paquete o de los `tasks/<id>.json` de los agentes (`large-projects.md`).
 - **Anclas del formato equivocado.** Docsify y MkDocs generan anclas distintas a GitHub (`style.md` § Anclas). `check_docs.py` las valida según el visor.

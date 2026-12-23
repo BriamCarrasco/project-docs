@@ -30,11 +30,12 @@ project-docs está pensada para desarrolladores y equipos que necesitan document
 
 - **Documentación basada en evidencia:** niveles de evidencia y estados (*Implementado*, *Planificado*, *En revisión*…) en una convención común a todos los documentos.
 - **Más de 20 tipos de documento,** con una guía cada uno: requisitos (SRS), arquitectura, integraciones, ADR, modelo de datos, API, desarrollo, CONTRIBUTING, despliegue, publicación de versiones, operación, respaldos, solución de problemas, pruebas, roles y permisos, seguridad, privacidad, manual de usuario, README, CHANGELOG y comentarios en el código.
-- **Perfiles de proyecto:** con "documenta el proyecto", propone el conjunto adecuado para una app local-first, una web empresarial, un backend o API, una librería o CLI, o un proyecto pequeño, y confirma el alcance antes de empezar.
+- **Recomienda antes de escribir:** con "documenta el proyecto", identifica el perfil (app local-first, web empresarial, backend o API, librería o CLI, proyecto pequeño) y propone solo su **núcleo** de uno a tres documentos (por ejemplo, arquitectura y manual de usuario en una web empresarial). El resto lo ofrece con su prioridad, su motivo y su costo estimado, y confirma el alcance antes de empezar.
+- **Informa los problemas del código** que encuentra al documentar (validaciones inconsistentes, permisos solo en la pantalla, datos que se pierden), con archivo y línea, sin arreglarlos.
 - **Escáneres por tecnología** con nivel de confianza en cada hallazgo (ver [Tecnologías compatibles](#tecnologías-compatibles)).
 - **Validaciones automáticas:** enlaces y anclas según el visor (GitHub, Docsify, MkDocs), bloques de código, comandos que no existen, textos con pinta de secreto, pendientes sin responsable, inventarios de cobertura y textos del manual contra los de la interfaz.
 - **Revisión de afirmaciones selectiva:** un revisor independiente comprueba en el código todas las afirmaciones de riesgo (destructivas, permisos, seguridad, persistencia, configuraciones, absolutas, conteos) y una muestra reproducible del resto; lo que un script puede comprobar no se le pasa al revisor.
-- **Análisis una vez, reutilizado por todos los documentos:** un almacén de evidencias con hashes por rango citado (se invalida con cualquier cambio, también sin commit), paquetes compactos por documento y consultas agrupadas al código en una sola llamada.
+- **Análisis una vez, reutilizado por todos los documentos:** un almacén de evidencias con hashes por rango citado (se invalida con cualquier cambio, también sin commit), paquetes compactos por documento, mapas de archivos sin sus cuerpos (definiciones, textos visibles y claves de traducción) y consultas agrupadas al código en una sola llamada.
 - **Costo medible y acotado:** manifiesto de ejecución con presupuestos por ejecución, documento y fase, puntos de control y reanudación desde disco; informe de consumo por documento, fase, agente y herramienta desde las transcripciones de Claude Code.
 - **Detección de desactualización:** un manifiesto registra de qué archivos sale cada documento y con qué commit se verificó; `check_drift.py` dice cuáles pueden haber quedado viejos.
 - **Actualización incremental y auditoría:** UPDATE cambia solo las secciones afectadas por un cambio de código; AUDIT y VALIDATE revisan sin modificar nada.
@@ -44,16 +45,7 @@ project-docs está pensada para desarrolladores y equipos que necesitan document
 
 **Requisitos:** Claude Code y Python 3.10 o superior. Los scripts no tienen dependencias externas. Git es opcional, pero `check_drift.py` lo necesita para comparar con el commit verificado.
 
-Claude Code carga las skills desde dos lugares:
-
-| Alcance | Carpeta | Úsalo cuando |
-|---|---|---|
-| Global (tu usuario) | `~/.claude/skills/project-docs/` (en Windows, `%USERPROFILE%\.claude\skills\project-docs\`) | quieres la skill en todos tus proyectos |
-| Por proyecto | `.claude/skills/project-docs/` dentro del repositorio | quieres versionarla con un proyecto y compartirla con su equipo |
-
-**Desde el release** (sin Git): descarga `project-docs.zip` de la [última versión](https://github.com/BriamCarrasco/project-docs/releases/latest) y descomprímelo **dentro** de la carpeta `project-docs/` del alcance elegido. El zip trae los archivos en su raíz (`SKILL.md`, `references/`, `scripts/`…), sin carpeta contenedora.
-
-**Con Git** (global, en Linux o macOS):
+Instalación global con Git, en Linux o macOS:
 
 ```bash
 git clone https://github.com/BriamCarrasco/project-docs.git ~/.claude/skills/project-docs
@@ -65,12 +57,9 @@ En Windows (PowerShell):
 git clone https://github.com/BriamCarrasco/project-docs.git "$env:USERPROFILE\.claude\skills\project-docs"
 ```
 
-**Comprobar:** abre una sesión nueva de Claude Code y pregunta qué skills tiene disponibles; debe aparecer `project-docs`. Para comprobar los scripts:
+Abre una sesión nueva de Claude Code y escribe `/project-docs`, o pregunta qué skills tiene disponibles: debe aparecer `project-docs`.
 
-```bash
-cd ~/.claude/skills/project-docs
-python -m unittest discover -s tests
-```
+La instalación por proyecto, la instalación sin Git desde el zip de una versión, cómo comprobarla, actualizarla y desinstalarla, y los problemas frecuentes están en la [guía de instalación](INSTALACION.md).
 
 ## Uso
 
@@ -86,12 +75,12 @@ Abre Claude Code en la carpeta del proyecto y pide lo que necesitas con palabras
 
 **Qué esperar:**
 
-- En CREATE, primero propone el alcance (perfil del proyecto y lista de documentos) y espera tu confirmación.
+- En CREATE, primero propone el alcance y espera tu confirmación: el perfil del proyecto, su núcleo de uno a tres documentos como recomendación y el resto con su prioridad, su motivo y su costo estimado.
 - Lo que no puede saber del código (URL de producción, contacto de soporte, para quién es el manual) lo pregunta en dos tandas: al inicio y al terminar el borrador. Si prefieres una primera versión sin preguntas, dilo: cada duda queda marcada donde aplica, con la respuesta que sugiere el código.
 - Al terminar entrega un resumen: documentos creados, pendientes con su responsable, salida de los verificadores, afirmaciones revisadas y posibles bugs encontrados en el código (los reporta, no los arregla).
 - No hace commits: los cambios quedan en el árbol de trabajo para que los revises.
 
-Los scripts también se pueden usar sueltos:
+Los scripts también se pueden usar sueltos, desde la carpeta de la skill:
 
 ```bash
 python scripts/scan_project.py <proyecto> > inventario.md          # inventario técnico (fuera del repo)

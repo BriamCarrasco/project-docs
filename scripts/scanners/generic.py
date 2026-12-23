@@ -140,6 +140,7 @@ PERM_HINTS = re.compile(
     r"has_perm\(|Gate::|->can\(|@can\b|\bcreate\s+policy\b|\bgrant\s+\w+\s+on\b|\brequire(Role|Rol|Admin|Permiso|Permission|Auth)\w*\(|"
     r"\b(?:puede|can|has(?:Role|Permission|Access)|is(?:Admin|Rol)|es(?:Admin|Rol)|autoriza|authorize|checkPermission|verificarPermiso)(?-i:[A-Z]\w*)?\(|"
     r"\b(rol|role|roles)\b\s*(===|!==|==|!=|\bin\b|\.includes\()|\.(rol|role)\s*(===|!==|==|!=)", re.I)
+PY_MAIN = re.compile(r"""^if\s+__name__\s*==\s*["']__main__["']\s*:""", re.M)
 TEST_RE = re.compile(r"(^|/)(tests?|__tests__|spec|e2e|cypress|pruebas|fixtures|__mocks__|integration_test)(/|$)|\.(test|spec)\.\w+$|_test\.(py|go|dart)$|(^|/)test_[^/]*\.py$")
 
 
@@ -247,7 +248,9 @@ def collect(ctx: Context) -> dict:
         if stem in ("main", "index", "app", "server", "cli", "manage", "wsgi", "asgi", "program", "startup", "__main__") and e in CODE_EXTS:
             if r.count("/") <= 3 and not (e == ".dart" and not re.search(r"\bmain\s*\(", ctx.read(r) or "")):
                 info["entry_points"].append(r)     # in Dart only a file with main() starts the app (app.dart is the root widget)
-        parts = {x.lower() for x in Path(r).parts[:-1]}
+        elif e == ".py" and not is_test and not generated and PY_MAIN.search(ctx.read(r) or ""):
+            info["entry_points"].append(r)         # a Python script run directly: `if __name__ == "__main__":`
+        parts ={x.lower() for x in Path(r).parts[:-1]}
         if e in UI_EXTS and not is_test and not generated and not (e == ".dart" and ctx.flags.get("flutter")) \
                 and "components" not in parts and "componentes" not in parts and (
                 parts & UI_DIR_NAMES or UI_NAME_HINT.search(Path(name).stem.split(".")[0])):

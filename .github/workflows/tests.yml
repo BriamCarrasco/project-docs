@@ -25,5 +25,5 @@ jobs:
       - name: Pruebas (solo biblioteca estándar, sin dependencias)
         run: python -m unittest discover -s tests -v
       - name: Verificar las guías de la skill
-        run: python scripts/check_docs.py . --files SKILL.md README.md CHANGELOG.md references/*.md
+        run: python scripts/check_docs.py . --files SKILL.md README.md CHANGELOG.md INSTALACION.md references/*.md
         shell: bash

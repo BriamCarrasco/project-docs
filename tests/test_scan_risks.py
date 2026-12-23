@@ -48,6 +48,28 @@ class Risks(ProjectCase):
 
 
 
+class NotBehavior(ProjectCase):
+    def test_comments_docstrings_and_patterns_are_not_findings(self):
+        linter = ('"""Finds handlers that answer 501 and uuid4() next to an origin key; PORT) || 8080."""\n'
+                  'import re\n'
+                  'NOT_IMPL = re.compile(r"501|NotImplemented|"\n'
+                  '                      r"uuid4|origin")\n\n\n'
+                  'def not_implemented(lines):\n'
+                  '    # a handler that throws 501 is reported\n'
+                  '    return [x for x in lines if NOT_IMPL.search(x)]\n\n\n'
+                  'def main():\n    return not_implemented([])\n')
+        api = ('def exportar(req):\n    raise NotImplementedError("solo en la versión web")\n\n\n'
+               'def guardar(req, origin):\n    op = uuid.uuid4()\n    return origin, op\n')
+        sql = "-- returns 501 when missing\nselect 1;\n"
+        js = "function f(n) {\n  --n;\n  /* 501 here\n     NotImplemented */\n  return n;\n}\n"
+        self.files({"tools/linter.py": linter, "app/api.py": api, "db/q.sql": sql, "web/f.js": js})
+        out = run("scan_risks.py", str(self.root)).stdout
+        self.assertIn("`exportar` — app/api.py:2", out)
+        self.assertIn("app/api.py:6", out)                               # a real uuid4 next to an origin
+        for noise in ("tools/linter.py", "db/q.sql", "web/f.js", "8080"):
+            self.assertNotIn(noise, out)
+
+
 class TypedLanguages(ProjectCase):
     """Java, Kotlin and Dart methods are recognized, and generated code is skipped."""
 

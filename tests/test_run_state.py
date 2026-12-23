@@ -36,8 +36,17 @@ class RunState(ProjectCase):
         one = self.rs("estimate", "--root", str(self.root), "--docs", "api").stdout
         two = self.rs("estimate", "--root", str(self.root), "--docs", "api,manual").stdout
         self.assertIn("not a measurement", one)
-        self.assertIn("| manual | 60 |", two)
+        self.assertIn("| manual | 20 |", two)
         self.assertNotIn("manual", one)
+
+    def test_unknown_document_ids_are_refused_with_a_suggestion(self):
+        r = self.rs("estimate", "--root", str(self.root), "--docs", "manual,backup")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("did you mean 'backups'", r.stderr)
+        self.assertEqual(self.rs("estimate", "--root", str(self.root), "--docs", "api", "--large", "srss").returncode, 2)
+        self.init()
+        self.assertEqual(self.rs("task", str(self.run_dir), "--id", "w", "--doc", "manuall").returncode, 2)
+        self.assertEqual(self.rs("task", str(self.run_dir), "--id", "w", "--doc", "permissions,data").returncode, 0)
 
     def test_init_records_scope_snapshot_and_budget_outside_the_project(self):
         self.files({"../budget.json": json.dumps({"run": {"calls": 40}, "doc": {"api": {"output": 9}}})})

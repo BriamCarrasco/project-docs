@@ -49,7 +49,7 @@ SECTIONS = {
 }
 CODE_EXTS = {".py", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".java", ".kt", ".cs", ".go", ".rs", ".php", ".rb",
              ".swift", ".dart", ".vue", ".svelte", ".scala"}
-NOT_IMPL_RE = re.compile(r"\b501\b|NotImplemented|NOT_IMPLEMENTED|UnsupportedOperation|UnimplementedError|"
+NOT_IMPL_RE = re.compile(r"\b501\b|NotImplemented|(?-i:NOT_IMPLEMENTED)|UnsupportedOperation|UnimplementedError|"
                          r"UnsupportedError|\bunimplemented!|\btodo!\(|\bTODO\(\s*\"|"
                          r"not\s+implemented|no\s+implementad[oa]|not\s+supported\s+(?:with|in|by)", re.I)
 FUNC_RES = [
@@ -66,7 +66,7 @@ FUNC_RES = [
     # typed methods (Java, C#, Dart): `public ResponseEntity<Void> rename(String id) {`, `Future<void> load() async {`;
     # a statement ending in `;` is a call, not a definition
     re.compile(r"^\s*(?:(?:public|private|protected|internal|static|final|override|abstract|virtual|sealed|"
-               r"synchronized|async|external|factory)\s+)*(?!(?:return|new|await|throw|else|case|yield)\b)"
+               r"synchronized|async|external|factory)\s+)*(?!(?:return|new|await|throw|else|case|yield|raise|assert|del|import|from|not|lambda|elif|except|print)\b)"
                r"[A-Za-z_$][\w$.]*(?:<[^()]*>)?(?:\[\])?\??\s+([A-Za-z_$][\w$]*)\s*\((?!.*;\s*$)"),
 ]
 KEYWORDS = {"if", "for", "while", "switch", "catch", "return", "function", "else", "do", "try", "with", "constructor",
@@ -96,6 +96,50 @@ DESTRUCTIVE_RE = re.compile(r"DELETE\s+FROM|TRUNCATE|\.delete\w*\(|(?<![\w.$])de
                             r"insertOnConflictUpdate|insertOrReplace|InsertMode\.(?:replace|insertOrReplace)|"
                             r"INSERT\s+OR\s+REPLACE|REPLACE\s+INTO|ON\s+CONFLICT[^;]*DO\s+UPDATE|\bupsert\w*\(|"
                             r"reemplaz\w*|replaceAll|borrar\w*|\.clear\(\)|rmtree|unlink", re.I)
+
+
+PATTERN_DEF_RE = re.compile(r"\bre\.compile\(|\bnew\s+RegExp\(|\bRegExp\(|Pattern\.compile\(|\bRegex\(|"
+                            r"regexp\.(?:Must)?Compile\(")
+DOC_OPEN_RE = re.compile(r"""^\s*[rRbBuUfF]{0,2}("{3}|'{3})""")
+
+
+def code_only(lines: list[str], sql: bool = False) -> list[str]:
+    """The lines with comments, docstrings and regular-expression definitions blanked, numbering kept: a comment
+    that says "returns 501", an example in a docstring or the pattern a linter searches for is not behavior."""
+    out, doc, block, pattern = [], None, False, False
+    for line in lines:
+        s = line.strip()
+        if pattern and re.match(r"""[rRbBuUfF]{0,2}["']""", s):   # next string of a multi-line pattern
+            out.append("")
+            continue
+        pattern = False
+        if doc:                                             # inside a docstring or bare triple-quoted string
+            out.append("")
+            if doc in line:
+                doc = None
+            continue
+        if block:                                           # inside /* … */
+            out.append("")
+            block = "*/" not in line
+            continue
+        m = DOC_OPEN_RE.match(line)
+        if m:
+            q = m.group(1)
+            if line.count(q) < 2:
+                doc = q
+            out.append("")
+            continue
+        if s.startswith("/*"):
+            block = "*/" not in s[2:]
+            out.append("")
+            continue
+        if (s.startswith(("#", "//", "*", "<!--")) and not s.startswith("#!") or sql and s.startswith("--")
+                or PATTERN_DEF_RE.search(line)):
+            pattern = bool(PATTERN_DEF_RE.search(line))
+            out.append("")
+            continue
+        out.append(line)
+    return out
 
 
 def is_code(rel: str) -> bool:
@@ -258,7 +302,8 @@ def main() -> int:
     root = reporting.resolve_root(args.root)
     walker = paths.Walker(root)
     files = list(walker.files())
-    sources = {rel: (walker.read(rel) or "").splitlines() for rel in files if is_code(rel)}
+    sources = {rel: code_only((walker.read(rel) or "").splitlines(), rel.lower().endswith(".sql"))
+               for rel in files if is_code(rel)}
     print(f"# Risk scan — {root.name}\n")
     print("Heuristic: each line is a place to open and confirm before writing, not a fact. "
           "Use it to build \"## Hallazgos\" (references/hallazgos.md).\n")
