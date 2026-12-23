@@ -151,7 +151,7 @@ La estructura completa, con todos los documentos posibles, está en [`references
 | Parte | Responsabilidad |
 |---|---|
 | `SKILL.md` | Punto de entrada: elegir el modo, qué documento corresponde a cada pedido, qué guía leer en cada etapa, el flujo de CREATE y las reglas que valen siempre (evidencia, seguridad, preguntas, verificación). |
-| `references/` | Una guía por documento (estructura, de dónde sale cada dato, verificación) y guías transversales: `style.md` (forma, carpetas, anclas), `evidence.md` (niveles de evidencia y pendientes), `workflows.md` (los cinco modos), `claim-review.md`, `large-projects.md` (reparto entre subagentes), `maintenance.md` (manifiesto y desactualización), `project-profiles.md` y `scripts.md`. Se cargan solo cuando la etapa las necesita. |
+| `references/` | Una guía por documento (estructura, de dónde sale cada dato, verificación) y guías transversales: `style.md` (forma, carpetas, anclas), `evidence.md` (niveles de evidencia y pendientes), `workflows.md` (los cinco modos), `claim-review.md`, `large-projects.md` (reparto entre subagentes), `maintenance.md` (manifiesto y desactualización), `project-profiles.md`, `hallazgos.md` (errores que se buscan antes de escribir) y `scripts.md`. Se cargan solo cuando la etapa las necesita. |
 | `scripts/` | Procesamiento determinista: `scan_project.py` (inventario, con escáneres en `scanners/`), `scan_risks.py` (hallazgos antes de escribir), `cost_report.py` (tokens por etapa), `check_docs.py`, `check_ui_texts.py`, `check_drift.py`, y utilidades comunes en `common/` (rutas seguras, Markdown, redacción de secretos, informes). |
 | `tests/` | Pruebas con `unittest` sobre proyectos y repositorios Git temporales. |
 

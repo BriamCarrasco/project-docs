@@ -36,6 +36,15 @@ class Cost(ProjectCase):
         self.assertEqual(t["correction"][2], 20)
         self.assertEqual(t["review"][2], 30)
 
+    def test_brief_that_mentions_the_reviewer_is_still_writing(self):
+        self.lines("s.jsonl", [msg("m1", 1)])
+        self.lines("s/subagents/agent-w.jsonl", [user("Redacta el manual y devuelve la lista de la que parte el revisor"),
+                                                 msg("w1", 100)])
+        self.files({"s/subagents/agent-w.meta.json": json.dumps({"description": "Redactar manual"})})
+        t = run_json("cost_report.py", str(self.root / "s.jsonl"))[1]["totals"]
+        self.assertEqual(t["writing"][2], 100)
+        self.assertEqual(t["correction"][2], 0)
+
     def test_missing_transcript_exits_2(self):
         self.assertEqual(run("cost_report.py", str(self.root / "nada.jsonl")).returncode, 2)
 

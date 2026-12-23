@@ -13,9 +13,9 @@ class Risks(ProjectCase):
             "src/errores.ts": "export const soloEnRemoto = (q: string) => { throw new ErrorApi(501, q); };\n",
             "src/fuente-memoria.ts": "export const fuente = {\n  renombrar: (id: string) => {\n    return id;\n  },\n};\n",
             "src/fuente-remota.ts": "export const fuente = {\n  renombrar: (id: string) => {\n    soloEnRemoto('no');\n  },\n};\n",
-            "src/mov.ts": "export const registrar = () => {\n  const id = randomUUID();\n  return { origin: 'CTL ' + id };\n};\n",
+            "src/mov.ts": "export const registrar = () => {\n  const id = randomUUID();\n  return { origin: 'OP ' + id };\n};\n",
             "src/personas.ts": "export const suyos = (l, nombre) => l.filter(p => p.responsable === nombre);\n"
-                               "export const modo = f => f.nombre === 'odoo';\n",
+                               "export const modo = f => f.nombre === 'remoto';\n",
             "src/respaldo.ts": "export const restaurar = async tx => { await tx.delete(usuarios); };\n",
             "src/config.ts": "const env = process.env;\nexport const c = { puerto: Number(env.PORT) || 8080, seg: env.COOKIE_SECURE === '1' };\n",
             "compose.yml": "services:\n  app:\n    environment:\n      PORT: 3000\n      COOKIE_SECURE: ${COOKIE_SECURE:-1}\n",
@@ -45,6 +45,36 @@ class Risks(ProjectCase):
         self.assertIn("[retry-keys]", r.stdout)
         self.assertNotIn("[env-defaults]", r.stdout)
         self.assertEqual(run("scan_risks.py", str(self.root), "--sections", "nada").returncode, 2)
+
+
+
+class TypedLanguages(ProjectCase):
+    """Java, Kotlin and Dart methods are recognized, and generated code is skipped."""
+
+    def setUp(self):
+        super().setUp()
+        self.files({
+            "src/main/java/a/RemoteSource.java": "public class RemoteSource {\n    @Override\n"
+                "    public ResponseEntity<Void> rename(String id) {\n"
+                "        return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();\n    }\n}\n",
+            "src/main/java/a/MemorySource.java": "public class MemorySource {\n    @Override\n"
+                "    public ResponseEntity<Void> rename(String id) {\n        return ResponseEntity.ok().build();\n    }\n}\n",
+            "lib/transfer.dart": "class Transfer {\n  Future<void> importProgress(Db db) async {\n"
+                "    await db.delete(db.positions).go();\n    await into(progress).insertOnConflictUpdate(row);\n  }\n}\n",
+            "lib/db.g.dart": "bool eq(o) => o.name == this.name;\n",
+            "android/Main.kt": "class Main {\n  fun handle(call: Call) {\n    when (call.method) {\n"
+                "      \"x\" -> TODO(\"not yet\")\n    }\n  }\n}\n",
+        })
+
+    def test_methods_not_implemented_destructive_and_generated(self):
+        out = run("scan_risks.py", str(self.root)).stdout
+        self.assertIn("`rename` — src/main/java/a/RemoteSource.java:4", out)
+        self.assertIn("other implementations: src/main/java/a/MemorySource.java:3", out)
+        self.assertIn("lib/transfer.dart:3 in `importProgress`", out)
+        self.assertIn("lib/transfer.dart:4 in `importProgress`", out)      # an upsert overwrites local data
+        self.assertIn("`handle` — android/Main.kt:4", out)
+        self.assertNotIn("`when`", out)
+        self.assertNotIn("db.g.dart", out)
 
 
 if __name__ == "__main__":

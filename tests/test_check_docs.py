@@ -301,7 +301,7 @@ class Citations(ProjectCase):
 
     def setUp(self):
         super().setUp()
-        self.files({"apps/api/src/odoo/cliente.ts": "".join(f"l{i}\n" for i in range(1, 54)),
+        self.files({"apps/api/src/externo/cliente.ts": "".join(f"l{i}\n" for i in range(1, 54)),
                     "apps/web/src/config.ts": "a\nb\n", "apps/api/src/config.ts": "".join(f"l{i}\n" for i in range(50))})
 
     def check(self, text: str) -> dict:
@@ -309,11 +309,11 @@ class Citations(ProjectCase):
         return run_json("check_docs.py", str(self.root))[1]
 
     def test_partial_path_line_out_of_range_is_error(self):
-        data = self.check("Ver `odoo/cliente.ts:170-173`.")
+        data = self.check("Ver `externo/cliente.ts:170-173`.")
         self.assertEqual([e["code"] for e in data["errors"]], ["source-line-out-of-range"])
 
     def test_line_lists_and_ranges_inside_the_file_pass(self):
-        data = self.check("Ver `odoo/cliente.ts:8,25-28` y `apps/api/src/odoo/cliente.ts:53`.")
+        data = self.check("Ver `externo/cliente.ts:8,25-28` y `apps/api/src/externo/cliente.ts:53`.")
         self.assertEqual(data["errors"], [])
 
     def test_ambiguous_name_passes_if_one_candidate_fits(self):

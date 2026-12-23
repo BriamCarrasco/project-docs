@@ -92,7 +92,7 @@ ITEM_RE = re.compile(r"^\s*[-*]\s+\[([ xX?\-])\]\s+(.*)$")
 ITEM_ID_RE = re.compile(r"^(?:\*\*|`)?([A-Z][A-Z0-9]{0,9}-\d{1,5}[A-Za-z0-9.\-]*)(?:\*\*|`)?(?=[:.\s]|$)")
 SRC_SPEC_RE = re.compile(r"^(?P<path>.+?)(?:(?::|#L)(?P<l1>\d+)(?:-L?(?P<l2>\d+))?|::(?P<sym>[A-Za-z_][\w.$]*))?$")
 MD_LINK_IN_ITEM = re.compile(r"\[[^\]]*\]\(\s*<?([^)\s>]*)>?\s*\)")
-# A code citation in prose: a path (full or partial, e.g. `servicios/escanear.ts`) with optional lines `:12`,
+# A code citation in prose: a path (full or partial, e.g. `services/scan.ts`) with optional lines `:12`,
 # `:12-20`, `:12,40` or `:12-20,40`. Partial paths are resolved against the repository by suffix.
 CITE_RE = re.compile(r"^(?P<path>[\w@.\-\[\]()]+(?:/[\w@.\-\[\]()]+)*\.[A-Za-z0-9]{1,8})"
                      r"(?::(?P<lines>\d+(?:-\d+)?(?:,\s*\d+(?:-\d+)?)*))?$")
@@ -166,7 +166,7 @@ def detect_viewer(root: Path, files: list[str]) -> str:
 
 
 class CodeIndex:
-    """Repository files by name, to resolve partial citations (`odoo/movimientos.ts:91`) and check their lines."""
+    """Repository files by name, to resolve partial citations (`external/bookings.ts:91`) and check their lines."""
 
     def __init__(self, root: Path, files: list[str]) -> None:
         self.root = root

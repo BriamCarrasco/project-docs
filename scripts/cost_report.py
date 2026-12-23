@@ -12,12 +12,13 @@ Stages (from the subagent's description, then from the message that resumed it):
   writing      descriptions starting with Redact/Write/Escrib/Arma…          (default)
   review       descriptions starting with Revis/Review/Audit/Verific…
   correction   descriptions starting with Correg/Corrig/Aplic/Fix…, or any later phase of a writer that was
-               resumed with a message about a reviewer or corrections ("revisor", "correcci", "reviewer", "fix")
+               resumed with a message about a reviewer or corrections ("revisor", "correcci", "reviewer", "fix");
+               the writer's initial brief never counts as a resume, even if it mentions the reviewer
   integration  descriptions starting with Integr…
   coordination the main session itself
 
 What counts as wasted: the correction stage (redoing what was written wrong). Review is not waste: it is what found
-the errors. The goal (claim-review.md § Meta) is a correction share under ~5 % of the output.
+the errors. The goal (claim-review.md § Meta) is a correction share under ~5 % of new input + output.
 Exit codes: 0 report written · 2 missing file or internal error. Standard library only.
 """
 from __future__ import annotations
@@ -48,14 +49,14 @@ def stage_of(description: str) -> str:
 def usage_of(path: Path, start_stage: str, resumable: bool, main: bool = False) -> dict[str, list[int]]:
     """{stage: [new input, cache read, output]} for one transcript."""
     acc: dict[str, list[int]] = {}
-    stage, seen = start_stage, set()
+    stage, seen, answered = start_stage, set(), False
     for line in path.open(encoding="utf-8", errors="ignore"):
         try:
             e = json.loads(line)
         except json.JSONDecodeError:
             continue
         m = e.get("message") or {}
-        if e.get("type") == "user" and resumable:
+        if e.get("type") == "user" and resumable and answered:   # the first prompt is the brief, not a resume
             c = m.get("content")
             if isinstance(c, list) and any(isinstance(x, dict) and x.get("type") == "tool_result" for x in c):
                 continue
@@ -70,6 +71,7 @@ def usage_of(path: Path, start_stage: str, resumable: bool, main: bool = False) 
             if mid in seen:
                 continue
             seen.add(mid)
+            answered = True
             u = m["usage"]
             a = acc.setdefault(stage, [0, 0, 0])
             a[0] += u.get("input_tokens", 0) + u.get("cache_creation_input_tokens", 0)

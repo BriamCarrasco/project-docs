@@ -17,8 +17,12 @@ Sections (keys for --sections, comma-separated):
   retry-keys       random ids (randomUUID, uuid4…) created next to an idempotency key, origin or "llave": a retry
                    creates a new key, so "a retry finds the previous operation" may be false
   name-compare     comparisons by a name field (nombre, name, responsable, trabajador…): renaming breaks them
-  destructive      deletes, truncates and replace-all inside restore, import, backup, sync or purge code: what is
-                   lost may be more than the docs say
+  destructive      deletes, truncates, upserts that overwrite (insertOnConflictUpdate, ON CONFLICT … DO UPDATE)
+                   and replace-all inside restore, import, backup, sync or purge code: what is lost or overwritten
+                   may be more than the docs say
+
+Function names are recognized in JS/TS, Python, Rust, Go, Kotlin and typed methods (Java, C#, Dart); generated
+code (`*.g.dart`, `generated/`…) is skipped.
 
 Safety: the same walker as the other scripts (no symlinks, .gitignore respected, sensitive files never read; the
 .env example is read, and every value printed goes through secret redaction). Test files and docs are skipped as
@@ -41,22 +45,35 @@ SECTIONS = {
     "env-defaults": "Environment variables: default in code vs compose vs .env example vs docs",
     "retry-keys": "Random ids next to an idempotency key — a retry may create a new operation",
     "name-compare": "Comparisons by name — a rename may break them",
-    "destructive": "Deletes and replace-all in restore / import / backup / sync / purge code",
+    "destructive": "Deletes, upserts and replace-all in restore / import / backup / sync / purge code",
 }
 CODE_EXTS = {".py", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".java", ".kt", ".cs", ".go", ".rs", ".php", ".rb",
              ".swift", ".dart", ".vue", ".svelte", ".scala"}
-NOT_IMPL_RE = re.compile(r"\b501\b|NotImplemented|UnsupportedOperation|\bunimplemented!|\btodo!\(|"
+NOT_IMPL_RE = re.compile(r"\b501\b|NotImplemented|NOT_IMPLEMENTED|UnsupportedOperation|UnimplementedError|"
+                         r"UnsupportedError|\bunimplemented!|\btodo!\(|\bTODO\(\s*\"|"
                          r"not\s+implemented|no\s+implementad[oa]|not\s+supported\s+(?:with|in|by)", re.I)
 FUNC_RES = [
     re.compile(r"^\s*(?:export\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)"),
     re.compile(r"^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:\([^)]*\)|[\w$]+)\s*(?::[^=]+)?=>"),
     re.compile(r"^\s*(?:async\s+)?([A-Za-z_$][\w$]*)\s*:\s*(?:async\s*)?(?:\([^)]*\)|[\w$]+)\s*(?::[^=]+)?=>"),
-    re.compile(r"^\s*(?:public\s+|private\s+|protected\s+|static\s+|override\s+|async\s+)*([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*(?::\s*[^{=]+)?\{\s*$"),
+    re.compile(r"^\s*(?:public\s+|private\s+|protected\s+|static\s+|override\s+|async\s+)*([A-Za-z_$][\w$]*)\s*\([^()]*\)\s*(?::\s*[^{=]+)?\{\s*$"),
     re.compile(r"^\s*(?:async\s+)?def\s+([A-Za-z_]\w*)"),
     re.compile(r"^\s*(?:pub\s+)?(?:async\s+)?fn\s+([A-Za-z_]\w*)"),
     re.compile(r"^\s*func\s+(?:\([^)]*\)\s*)?([A-Za-z_]\w*)"),
+    # Kotlin: `override suspend fun rename(`, `fun Book.title(`
+    re.compile(r"^\s*(?:(?:public|private|protected|internal|override|open|suspend|inline|operator|abstract)\s+)*"
+               r"fun\s+(?:<[^>]*>\s*)?(?:[\w.]+\.)?([A-Za-z_]\w*)\s*\("),
+    # typed methods (Java, C#, Dart): `public ResponseEntity<Void> rename(String id) {`, `Future<void> load() async {`;
+    # a statement ending in `;` is a call, not a definition
+    re.compile(r"^\s*(?:(?:public|private|protected|internal|static|final|override|abstract|virtual|sealed|"
+               r"synchronized|async|external|factory)\s+)*(?!(?:return|new|await|throw|else|case|yield)\b)"
+               r"[A-Za-z_$][\w$.]*(?:<[^()]*>)?(?:\[\])?\??\s+([A-Za-z_$][\w$]*)\s*\((?!.*;\s*$)"),
 ]
-KEYWORDS = {"if", "for", "while", "switch", "catch", "return", "function", "else", "do", "try", "with", "constructor"}
+KEYWORDS = {"if", "for", "while", "switch", "catch", "return", "function", "else", "do", "try", "with", "constructor",
+            "when", "synchronized", "using", "lock", "foreach", "new", "await", "throw", "case", "yield", "super",
+            "this", "sizeof", "typeof", "assert", "elif", "except", "match", "loop", "select"}
+GENERATED_RE = re.compile(r"\.(g|freezed|gr|pb|pbgrpc|mocks|config)\.dart$|\.(generated|gen|g)\.\w+$|"
+                          r"(^|/)(generated|gen|__generated__)/")
 ENV_CODE_RES = [
     re.compile(r"process\.env\.([A-Z][A-Z0-9_]+)\s*(?:\?\?|\|\|)\s*(['\"`][^'\"`]*['\"`]|[\w.\-]+)"),
     re.compile(r"process\.env\[['\"]([A-Z][A-Z0-9_]+)['\"]\]\s*(?:\?\?|\|\|)\s*(['\"`][^'\"`]*['\"`]|[\w.\-]+)"),
@@ -73,13 +90,17 @@ KEY_RE = re.compile(r"origin|idempot|llave|clave_op|operation_?key|request_?id|d
 NAME_CMP_RE = re.compile(r"(?<![\w$])(?!(?:e|err|error|ex)\.)[\w$]+\.(nombre|name|full_?name|responsable|trabajador|persona)\b"
                          r"\s*(?:===?|!==?)(?!=)\s*(?![\s'\"`])|"
                          r"(?<!['\"`])\s(?:===?|!==?)(?!=)\s*(?!(?:e|err|error|ex)\.)[\w$]+\.(nombre|name|full_?name|responsable|trabajador|persona)\b", re.I)
-DESTRUCTIVE_PATH_RE = re.compile(r"restor|import|respaldo|backup|sync|purg|migrat|reemplaz|replace", re.I)
-DESTRUCTIVE_RE = re.compile(r"DELETE\s+FROM|TRUNCATE|\.delete\(|\.deleteMany\(|\.destroy\(|\bdrop\b|"
+DESTRUCTIVE_PATH_RE = re.compile(r"restor|import|respaldo|backup|sync|purg|migrat|reemplaz|replace|merge|fusion|"
+                                 r"transfer|wipe", re.I)
+DESTRUCTIVE_RE = re.compile(r"DELETE\s+FROM|TRUNCATE|\.delete\w*\(|(?<![\w.$])delete\(\s*\w|\.destroy\(|\bdrop\b|"
+                            r"insertOnConflictUpdate|insertOrReplace|InsertMode\.(?:replace|insertOrReplace)|"
+                            r"INSERT\s+OR\s+REPLACE|REPLACE\s+INTO|ON\s+CONFLICT[^;]*DO\s+UPDATE|\bupsert\w*\(|"
                             r"reemplaz\w*|replaceAll|borrar\w*|\.clear\(\)|rmtree|unlink", re.I)
 
 
 def is_code(rel: str) -> bool:
-    return Path(rel).suffix.lower() in CODE_EXTS and not is_test_path(rel) and not rel.startswith("docs/")
+    return (Path(rel).suffix.lower() in CODE_EXTS and not is_test_path(rel) and not rel.startswith("docs/")
+            and not GENERATED_RE.search(rel))
 
 
 def enclosing_function(lines: list[str], i: int) -> str | None:
@@ -113,7 +134,7 @@ def not_implemented(sources: dict[str, list[str]], cap: int) -> list[str]:
                 if fn:
                     hits.setdefault((rel, fn), f"{rel}:{i + 1}")
                     helpers.setdefault(fn, f"{rel}:{i + 1}")
-    # one level of helpers: `enOdoo('…')` that throws 501 makes every caller "not implemented" too
+    # one level of helpers: `remoteOnly('…')` that throws 501 makes every caller "not implemented" too
     if helpers:
         call_re = re.compile(r"\b(" + "|".join(map(re.escape, helpers)) + r")\s*\(")
         for rel, lines in sources.items():
