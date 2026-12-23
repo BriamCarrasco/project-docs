@@ -74,6 +74,7 @@ SECTION_KEYS = {
     # Written by the coordinator at the end of a saved inventory (large-projects.md), read back with --from.
     "catalog": ("Catálogo compartido", "Shared catalog"),
     "facts": ("Hechos compartidos", "Shared facts"),
+    "findings": ("Hallazgos", "Findings"),
 }
 ALWAYS_KEPT = {"sensitive"}
 

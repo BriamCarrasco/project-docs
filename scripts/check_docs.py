@@ -92,7 +92,10 @@ ITEM_RE = re.compile(r"^\s*[-*]\s+\[([ xX?\-])\]\s+(.*)$")
 ITEM_ID_RE = re.compile(r"^(?:\*\*|`)?([A-Z][A-Z0-9]{0,9}-\d{1,5}[A-Za-z0-9.\-]*)(?:\*\*|`)?(?=[:.\s]|$)")
 SRC_SPEC_RE = re.compile(r"^(?P<path>.+?)(?:(?::|#L)(?P<l1>\d+)(?:-L?(?P<l2>\d+))?|::(?P<sym>[A-Za-z_][\w.$]*))?$")
 MD_LINK_IN_ITEM = re.compile(r"\[[^\]]*\]\(\s*<?([^)\s>]*)>?\s*\)")
-SOURCE_REF_RE = re.compile(r"^[\w@.\-]+(?:/[\w@.\-\[\]()]+)+\.[A-Za-z0-9]{1,8}(?::\d+(?:-\d+)?)?$")
+# A code citation in prose: a path (full or partial, e.g. `servicios/escanear.ts`) with optional lines `:12`,
+# `:12-20`, `:12,40` or `:12-20,40`. Partial paths are resolved against the repository by suffix.
+CITE_RE = re.compile(r"^(?P<path>[\w@.\-\[\]()]+(?:/[\w@.\-\[\]()]+)*\.[A-Za-z0-9]{1,8})"
+                     r"(?::(?P<lines>\d+(?:-\d+)?(?:,\s*\d+(?:-\d+)?)*))?$")
 SHELL_INFO = {"", "bash", "sh", "shell", "zsh", "console", "terminal", "powershell", "ps1", "pwsh", "cmd", "bat", "batch"}
 LANG_SUFFIX = re.compile(r"\.(es|en)\.md$", re.I)
 PM_BUILTINS = {"install", "i", "add", "remove", "rm", "up", "update", "upgrade", "dlx", "exec", "create", "init", "why",
@@ -160,6 +163,55 @@ def detect_viewer(root: Path, files: list[str]) -> str:
             except OSError:
                 pass
     return "github"
+
+
+class CodeIndex:
+    """Repository files by name, to resolve partial citations (`odoo/movimientos.ts:91`) and check their lines."""
+
+    def __init__(self, root: Path, files: list[str]) -> None:
+        self.root = root
+        self.by_name: dict[str, list[str]] = {}
+        for rel in files:
+            self.by_name.setdefault(rel.rsplit("/", 1)[-1], []).append(rel)
+        self._lines: dict[str, int] = {}
+
+    def candidates(self, path_s: str) -> list[str]:
+        p = paths.safe_join(self.root, path_s)
+        if p is not None and p.is_file():   # also files the walker skips (generated, ignored), if present on disk
+            return [path_s]
+        name = path_s.rsplit("/", 1)[-1]
+        return [r for r in self.by_name.get(name, []) if r == path_s or r.endswith("/" + path_s)]
+
+    def line_count(self, rel: str) -> int:
+        if rel not in self._lines:
+            try:
+                self._lines[rel] = len((self.root / rel).read_text(encoding="utf-8", errors="ignore").splitlines())
+            except OSError:
+                self._lines[rel] = 0
+        return self._lines[rel]
+
+
+def check_citation(span: str, root: Path, index: CodeIndex, rep: "Report", rel: str, ln: int) -> None:
+    """A cited line outside its file is an ERROR: it is the cheapest false claim to catch before a review."""
+    m = CITE_RE.match(span)
+    if not m or re.search(r"[*{}<>$ ]", span):
+        return
+    path_s, lines = m.group("path"), m.group("lines")
+    cands = index.candidates(path_s)
+    if not cands:
+        first = path_s.split("/")[0]
+        if "/" in path_s and (root / first).is_dir() and paths.safe_join(root, path_s) is not None:
+            rep.warn("source-ref-missing", rel, ln, f"`{span}` does not exist in the repository")
+        elif "/" in path_s and lines:
+            rep.warn("source-ref-unresolved", rel, ln, f"`{span}`: no repository file ends with `{path_s}`")
+        return
+    if not lines:
+        return
+    top = max(int(x) for x in re.findall(r"\d+", lines))
+    if all(index.line_count(c) < top for c in cands):
+        sizes = ", ".join(f"`{c}` {index.line_count(c)}" for c in cands[:3])
+        rep.error("source-line-out-of-range", rel, ln,
+                  f"`{span}` cites line {top}, but the file is shorter ({sizes} lines) — open it and fix the citation")
 
 
 class Commands:
@@ -642,11 +694,8 @@ def check_file(root: Path, f: Path, rel: str, text: str, ctx: dict, rep: Report)
         for span in md.inline_code_spans(line):
             if re.match(r"^(npm|pnpm|yarn|bun|make)\s", span):
                 check_command_line(span, {"cwd": None}, cmds, rep, rel, ln, lenient=True)
-            elif not history_doc and not is_inventory and SOURCE_REF_RE.match(span) and not re.search(r"[*{}<>$ ]", span):
-                path_s = re.sub(r":\d+(-\d+)?$", "", span)
-                first = path_s.split("/")[0]
-                if (root / first).is_dir() and paths.safe_join(root, path_s) is not None and not (root / path_s).exists():
-                    rep.warn("source-ref-missing", rel, ln, f"`{span}` does not exist in the repository")
+            elif not history_doc and not is_inventory:
+                check_citation(span, root, ctx["code"], rep, rel, ln)
         no_owner = "" if OWNER_RE.search(line) else " (no owner: add 'responde: <rol>')"
         prose = MENTION_RE.sub(lambda m: m.group(0) if MARKER_START_RE.match(m.group(0)) else "", line)
         if TODO_RE.search(prose):
@@ -747,7 +796,7 @@ def main() -> int:
         return reporting.EXIT_FINDINGS
 
     auto_bilingual = any(LANG_SUFFIX.search(f.name) for f in files)
-    ctx = {"commands": Commands(root, all_files), "anchors": Anchors(viewer),
+    ctx = {"commands": Commands(root, all_files), "anchors": Anchors(viewer), "code": CodeIndex(root, all_files),
            "bilingual": args.bilingual or auto_bilingual, "require_pairs": args.bilingual}
     for f in files:
         rel = f.relative_to(root).as_posix()

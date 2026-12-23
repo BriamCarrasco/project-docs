@@ -1,7 +1,7 @@
 # Revisión de afirmaciones contra el código
 
 **Para quién:** el coordinador al cerrar un CREATE o un UPDATE grande, y quien hace un AUDIT.
-**Objetivo:** encontrar las afirmaciones falsas antes de entregar. Los scripts no las ven.
+**Objetivo:** confirmar que no quedan afirmaciones falsas antes de entregar. Los scripts no las ven. La revisión final es una confirmación, no el filtro principal: los errores se buscan antes de escribir (`hallazgos.md`), y si esta revisión encuentra muchos, el proceso falló antes (§ Meta).
 **Cuándo:** siempre antes de entregar, después de `check_docs.py` y `check_ui_texts.py`. Es obligatoria en CREATE.
 
 ## Por qué no bastan los scripts
@@ -21,7 +21,7 @@ Lo ideal es un revisor **independiente** de quien redactó: un subagente nuevo q
 
 ## Qué revisar
 
-Toma al menos **10 afirmaciones por documento**, o 15 en un manual de usuario, repartidas por todo el texto y no solo el principio. Prioriza las afirmaciones más propensas a error, porque son las que los redactores aciertan menos:
+Toma al menos **10 afirmaciones por documento**, o 15 en un manual de usuario, repartidas por todo el texto y no solo el principio. Parte de la **lista de afirmaciones de riesgo** que devolvió el redactor (`hallazgos.md` § 4): compruébala y agrega afirmaciones que no estén en ella, porque lo que el redactor no vio como riesgo es justo lo que falla. Prioriza las afirmaciones más propensas a error, porque son las que los redactores aciertan menos:
 
 | Tipo | Ejemplo | Cómo se comprueba |
 |---|---|---|
@@ -37,6 +37,7 @@ Toma al menos **10 afirmaciones por documento**, o 15 en un manual de usuario, r
 | **Botones que cambian de efecto según el objeto** | "**Eliminar** en la ficha archiva el libro" (pero si el libro no tiene carpeta, lo borra) | Busca las condiciones del manejador (`if`, `switch`, operador ternario) y describe cada rama: con carpeta o sin ella, uno o varios, propio o ajeno. |
 | **Reglas de fusión al importar o sincronizar** | "La importación nunca sobrescribe hacia atrás" | Recorre el código campo por campo y anota cuáles solo avanzan (el más reciente gana), cuáles solo rellenan lo vacío, cuáles **pisan** lo local y cuáles se ponen en nulo. |
 | **Elementos que dependen del tamaño de pantalla** | "En ventanas de 1000 px se ve **Esta semana**" | Además del umbral, busca las condiciones de datos que acompañan al elemento (si hay un libro empezado, si la lista está vacía). |
+| **Válidas solo con una configuración** | "Al renombrar, sus préstamos se actualizan" (solo con la maqueta) | Abre cada implementación de la función (`scan_risks.py` § not-implemented) y cada valor de la variable que la cambia. |
 | **Hechos que repiten varios documentos** | La ruta de la base, la versión del esquema, el comportamiento sin un componente opcional | Compara lo que dice cada documento (ver § Hechos compartidos). |
 
 Además de la muestra, revisa toda sección "Supuestos", "Pendientes" o `TODO`: lo que el código responde no es un supuesto, y una recomendación no es un hecho (`evidence.md` § Cuando no se puede preguntar).
@@ -70,9 +71,24 @@ de afirmaciones revisadas.
 
 Severidades, iguales que en AUDIT: **Alta** si la afirmación es falsa o el procedimiento no funciona, **Media** si falta algo que la guía exige o la información está incompleta, **Baja** si es de estilo.
 
+## Meta
+
+Si la revisión encuentra **más de ~5 %** de afirmaciones falsas en un documento, el error no es solo de ese documento: falló una etapa anterior. Antes de corregir, identifica cuál y dilo en el resumen final:
+
+| Si los errores son… | Falló | Qué hacer en la próxima ejecución |
+|---|---|---|
+| citas de línea fuera del archivo | el redactor no corrió `check_docs.py --files` | exigirlo en el encargo |
+| comportamientos de una sola configuración | la pasada de hallazgos | revisar `not-implemented` y `env-defaults` de `scan_risks.py` |
+| el mismo hecho mal en varios documentos | la verificación de hechos compartidos | hacerla revisar antes de repartir |
+| absolutas y conteos | comprobar al escribir | pedir la lista de afirmaciones de riesgo |
+| filas o IDs que ya cambiaron | el orden de las etapas | esperar a que lo que alimenta al documento esté corregido |
+
+`cost_report.py` mide cuánto costó la corrección; la meta es que quede bajo ~5 % de los tokens.
+
 ## Después de la revisión
 
 - **Comprueba cada hallazgo antes de corregir.** El revisor también se equivoca: puede contar mal, leer una rama que no corresponde o confundir una llamada interna con una prueba. Abre el código que cita y confirma la diferencia. Un hallazgo que no se confirma no se aplica; si muestra que el texto se presta a confusión, aclara el texto.
+- **Quién corrige:** el redactor del documento, reanudado con un mensaje que lleva la ruta de la lista de hallazgos (no los hallazgos copiados): ya tiene el contexto. Un agente nuevo vuelve a leer todo.
 - **En CREATE y UPDATE:** corrige cada afirmación falsa, y en cada corrección busca el mismo hecho en los demás documentos. Si la diferencia entre el documento y el código es un **bug del código**, no la conviertas en supuesto: documenta lo que hace hoy la aplicación, marca el punto *En revisión* y repórtalo en el resumen final.
 - **En AUDIT:** informa los hallazgos; no corrijas nada.
 - **En el resumen final,** da la cifra: "N afirmaciones revisadas, M falsas, todas corregidas", quién revisó (revisor independiente o tú, y por qué) y cuántos hallazgos del revisor no se confirmaron.

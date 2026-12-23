@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.2.0] — 2026-12-22
+
+Los errores se buscan antes de escribir, no en la revisión final. En una documentación de 12 documentos, la revisión final encontró un 22 % de afirmaciones falsas y corregirlas costó cerca del 15 % de los tokens; casi todas se podían ver antes de redactar.
+
+### Agregado
+- `scripts/scan_risks.py`: pasada de hallazgos antes de escribir. Funciones que una implementación rechaza (501, `NotImplemented`, también a través de un helper) junto a las otras implementaciones del mismo nombre; variables de entorno con su valor en el código, en `compose`, en el `.env` de ejemplo y en la documentación (`DIFFERS`); ids aleatorios junto a una llave de idempotencia; comparaciones por nombre; borrados al restaurar, importar o purgar.
+- `scripts/cost_report.py`: tokens por etapa (redactar, revisar, corregir, integrar, coordinar) desde el registro de la sesión y sus subagentes, con la proporción de corrección.
+- `references/hallazgos.md`: la pasada de hallazgos, la lista `## Hallazgos` con IDs, los hechos compartidos con ID y condición revisados antes de repartirlos, comprobar al escribir, la muestra temprana y la medición.
+- `scan_project.py --sections findings`: la sección "## Hallazgos" del inventario.
+- `claim-review.md` § Meta: más de ~5 % de afirmaciones falsas indica qué etapa anterior falló.
+
+### Cambiado
+- `check_docs.py` comprueba las citas de código en la prosa: resuelve rutas parciales (`servicios/escanear.ts:38`) por sufijo, acepta listas (`:8,25-28`) y da **ERROR** `source-line-out-of-range` si la línea pasa del largo del archivo. Antes solo se revisaba en los inventarios y en rutas desde la raíz. Una ruta parcial que no corresponde a ningún archivo da el aviso `source-ref-unresolved`.
+- Los redactores comprueban en el código cada absoluta, conteo, límite y permiso mientras escriben, preguntándose si vale con todas las configuraciones; corren `check_docs.py --files` antes de entregar y devuelven su lista de afirmaciones de riesgo, de la que parte el revisor.
+- Un documento empieza cuando lo que lo alimenta está revisado y corregido, no solo escrito (el plan de pruebas después de la revisión del SRS).
+- Las correcciones las aplica el redactor del documento, reanudado; los documentos grandes se escriben por secciones guardadas, para reanudar sin volver a leer.
+- El resumen final incluye el costo por etapa.
+
 ## [2.1.1] — 2026-12-21
 
 ### Cambiado

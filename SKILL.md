@@ -73,7 +73,7 @@ Carga las guías cuando la etapa las necesita, no todas al principio. Las guías
 |---|---|---|
 | Elegir el modo | este archivo; `workflows.md` en UPDATE, AUDIT, VALIDATE y REORGANIZE | — |
 | Alcance | `project-profiles.md` | se pidió "documenta el proyecto" o un AUDIT de completitud |
-| Inventario | § 3.1; la tabla de secciones por documento de `scripts.md` | hace falta escanear (CREATE, AUDIT; UPDATE con módulo o tecnología nueva) |
+| Inventario | § 3.1; la tabla de secciones por documento de `scripts.md`; `hallazgos.md` | hace falta escanear (CREATE, AUDIT; UPDATE con módulo o tecnología nueva) |
 | Escribir | `style.md` y `evidence.md` (siempre que se escribe), más la guía de cada documento | — |
 | Repartir | `large-projects.md` | 3 o más documentos grandes, o más de ~150 archivos de código |
 | Verificar | § 3.7; `claim-review.md` antes de entregar o al auditar; `scripts.md` si necesitas otra opción | — |
@@ -89,7 +89,10 @@ Las reglas de este archivo (§ 3.1 a § 3.8 y § 4) valen en todas las etapas.
 python scripts/scan_project.py "<ruta del proyecto>" > "<temp>/inventario.md"          # una vez, fuera del repo
 python scripts/scan_project.py --from "<temp>/inventario.md" --summary                # índice de secciones
 python scripts/scan_project.py --from "<temp>/inventario.md" --sections models,migrations   # lo que pide un documento
+python scripts/scan_risks.py "<ruta del proyecto>" > "<temp>/riesgos.md"                  # pasada de hallazgos
 ```
+
+**Los errores se buscan aquí, antes de escribir, no en la revisión final** (`references/hallazgos.md`): corregir un documento escrito cuesta más que escribirlo bien, y un hecho mal repartido se copia en cada documento. Con el inventario y `scan_risks.py`, arma la lista de **hallazgos** (comportamientos que dependen de la configuración, posibles bugs, lo que la pantalla ofrece y el servidor rechaza) y los **hechos compartidos** con `archivo:línea` y la condición en que valen, comprobados en el código y, con subagentes, revisados por un revisor independiente antes de repartirlos.
 
 Escanea **una vez** y guarda el inventario fuera del repo (el scratchpad de la sesión o `%TEMP%`). Lee el índice y, para cada documento, sus secciones (tabla en `scripts.md` § Secciones del inventario por documento); el inventario completo queda guardado por si hace falta otra. Es un mapa, no una fuente de verdad: cada hallazgo dice si es `confirmed`, `heuristic` (verifícalo en el código) o `unsupported`.
 
@@ -105,7 +108,7 @@ Un documento existente no cubre su tema solo por existir. Por cada uno: identifi
 
 ### 3.4. Escribir
 
-Por cada documento: lee su guía en `references/`, sigue su estructura, las reglas de `style.md` y la convención de evidencia de `evidence.md`. Lo que sale del código es *Observado*; lo que comprobaste ejecutando, *Verificado*; lo que confirmó el desarrollador, *Confirmado*. Lo *Inferido* se pregunta antes de entregar y nunca se publica. Si el encargo es grande (3 o más documentos grandes, más de ~150 archivos de código) y puedes lanzar subagentes, sigue `large-projects.md`.
+Por cada documento: lee su guía en `references/`, sigue su estructura, las reglas de `style.md` y la convención de evidencia de `evidence.md`. Lo que sale del código es *Observado*; lo que comprobaste ejecutando, *Verificado*; lo que confirmó el desarrollador, *Confirmado*. Lo *Inferido* se pregunta antes de entregar y nunca se publica. **Comprueba al escribir** (`hallazgos.md` § 4): cada absoluta, conteo, límite y permiso en el código, y si vale con todas las configuraciones; al terminar cada documento, `check_docs.py --files` con 0 errores. Un documento que depende de otro (el plan de pruebas del SRS) empieza cuando aquel ya está revisado y corregido. Si el encargo es grande (3 o más documentos grandes, más de ~150 archivos de código) y puedes lanzar subagentes, sigue `large-projects.md`.
 
 ### 3.5. Preguntar al desarrollador, en vez de dejar pendientes
 
@@ -142,19 +145,23 @@ Al terminar, deja la línea base para mantener la documentación (`maintenance.m
 python scripts/check_drift.py "<ruta del proyecto>" --mark-verified all --level Observado
 ```
 
+Mide el costo con `cost_report.py` (`scripts.md`): la corrección debería quedar bajo ~5 % de los tokens.
+
 ### 3.8. Resumen final
 
 - Documentos creados y modificados, con rutas; omitidos y por qué.
 - Qué preguntaste y dónde quedó cada respuesta.
 - Los `TODO` y pendientes que quedaron, con sección y responsable.
 - Los conteos de verificación de cada guía (rutas, tablas, controles de permiso, archivos de prueba, requisitos, elementos del inventario) y la salida de los scripts.
-- La revisión de afirmaciones: quién la hizo, cuántas se revisaron, cuántas eran falsas y si se corrigieron.
+- La revisión de afirmaciones: quién la hizo, cuántas se revisaron, cuántas eran falsas y si se corrigieron. Si pasan de ~5 %, qué etapa anterior falló (`claim-review.md` § Meta).
+- El costo por etapa (`cost_report.py`) y la proporción de corrección.
 - Qué es *Verificado* y qué solo *Observado*: no digas "las pruebas pasan" si no las ejecutaste.
 - Problemas del código encontrados al documentar (validaciones inconsistentes, permisos solo en la pantalla). Repórtalos, no los arregles.
 
 ## 4. Errores a evitar
 
 - **Inventar para completar una plantilla.** Si falta información, pregúntala; si no existe, la sección se omite o dice que no aplica.
+- **Dejar que la revisión final sea el filtro.** Escribir sobre hechos sin comprobar y corregir después cuesta una corrección por documento. Los errores se buscan antes y durante la escritura (`hallazgos.md`); la revisión final confirma.
 - **Tomar los 0 errores de los scripts como prueba de que el documento es correcto.** Solo prueban la estructura y que las citas existen; la verdad de lo afirmado la da la revisión de afirmaciones.
 - **Parafrasear la interfaz.** Botones, campos y mensajes van con el texto exacto del código, en **negrita** (etiquetas) o entre comillas (mensajes). Los términos de otros sistemas y los datos de ejemplo van en `código`, nunca en negrita.
 - **Confundir existencia con funcionamiento.** Un script de pruebas no dice que pasen; un cron de respaldo no garantiza un RPO; un archivo de configuración no dice que producción lo use (`evidence.md`).
